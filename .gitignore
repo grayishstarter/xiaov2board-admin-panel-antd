@@ -1,0 +1,26 @@
+node_modules
+dist
+dist-legacy
+release
+release-legacy
+coverage
+
+# 环境变量与运行时配置（保留示例文件）
+.env
+.env.*
+!.env.example
+runtime-config.json
+public/runtime-config.json
+
+# 本地日志、缓存与编辑器文件
+*.log
+*.tsbuildinfo
+.claude/
+.DS_Store
+Thumbs.db
+
+# 证书与私钥
+*.pem
+*.key
+*.crt
+*.p12

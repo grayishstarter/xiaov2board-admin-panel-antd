@@ -1,0 +1,601 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  App as AntdApp,
+  Button,
+  Checkbox,
+  Col,
+  Drawer,
+  Dropdown,
+  Flex,
+  Form,
+  Grid,
+  Input,
+  InputNumber,
+  Row,
+  Select,
+  Switch,
+  Table,
+  Tag,
+  Typography,
+  type TableColumnsType,
+} from 'antd'
+import {
+  DeleteOutlined,
+  DownOutlined,
+  HolderOutlined,
+  EditOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  TeamOutlined,
+} from '@ant-design/icons'
+import { dropPlan, fetchPlans, savePlan, sortPlans, updatePlan } from '@/api/plans'
+import { fetchSiteConfig } from '@/api/dashboard'
+import { fetchGroups, saveGroup } from '@/api/nodes'
+import { errorMessage } from '@/lib/http'
+import { PLAN_PRICE_FIELDS } from '@/lib/constants'
+import { formatMoney } from '@/lib/format'
+import { usePendingIds } from '@/hooks/usePendingIds'
+import type { Plan, ServerGroup } from '@/types/api'
+
+interface PlanFormValues {
+  name: string
+  content?: string
+  group_id?: number
+  transfer_enable?: number
+  device_limit?: number | null
+  speed_limit?: number | null
+  capacity_limit?: number | null
+  reset_traffic_method: string
+  force_update?: boolean
+  [key: string]: unknown
+}
+
+function pricePayload(value: unknown) {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? Math.round(num * 100) : null
+}
+
+export default function PlansPage() {
+  const { message, modal } = AntdApp.useApp()
+  const screens = Grid.useBreakpoint()
+  const isDesktop = screens.md ?? window.innerWidth >= 768
+  const [form] = Form.useForm<PlanFormValues>()
+
+  const [items, setItems] = useState<Plan[]>([])
+  const [groups, setGroups] = useState<ServerGroup[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const { pendingIds, isPending, setPending } = usePendingIds<string>()
+
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingPlan, setEditingPlan] = useState<Plan | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [showGroupInput, setShowGroupInput] = useState(false)
+  const [newGroupName, setNewGroupName] = useState('')
+  const [creatingGroup, setCreatingGroup] = useState(false)
+  const [currencySymbol, setCurrencySymbol] = useState('¥')
+
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [overIndex, setOverIndex] = useState<number | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setItems(await fetchPlans())
+    } catch (err) {
+      setError(errorMessage(err) || '套餐加载失败')
+      setItems([])
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+    void fetchGroups().then(setGroups).catch(() => setGroups([]))
+    void fetchSiteConfig()
+      .then((res) => {
+        const symbol = res?.site?.currency_symbol
+        if (typeof symbol === 'string' && symbol.trim()) setCurrencySymbol(symbol.trim())
+      })
+      .catch(() => undefined)
+  }, [load])
+
+  const groupMap = useMemo(() => new Map(groups.map((group) => [group.id, group.name])), [groups])
+
+  const openCreate = () => {
+    setEditingPlan(null)
+    setShowGroupInput(false)
+    form.resetFields()
+    form.setFieldsValue({
+      name: '',
+      content: '',
+      group_id: groups[0]?.id,
+      transfer_enable: 0,
+      device_limit: null,
+      speed_limit: null,
+      capacity_limit: null,
+      reset_traffic_method: 'system',
+      force_update: false,
+    })
+    setFormOpen(true)
+  }
+
+  const openEdit = (plan: Plan) => {
+    setEditingPlan(plan)
+    setShowGroupInput(false)
+    form.resetFields()
+    const values: Record<string, unknown> = {
+      name: plan.name,
+      content: plan.content || '',
+      group_id: plan.group_id,
+      transfer_enable: plan.transfer_enable,
+      device_limit: plan.device_limit,
+      speed_limit: plan.speed_limit,
+      capacity_limit: plan.capacity_limit,
+      reset_traffic_method:
+        plan.reset_traffic_method === null || plan.reset_traffic_method === undefined
+          ? 'system'
+          : String(plan.reset_traffic_method),
+      force_update: false,
+    }
+    for (const field of PLAN_PRICE_FIELDS) {
+      const value = plan[field.key]
+      values[field.key] = value === null || value === undefined ? null : Number(value) / 100
+    }
+    form.setFieldsValue(values as Partial<PlanFormValues>)
+    setFormOpen(true)
+  }
+
+  const createGroup = async () => {
+    const name = newGroupName.trim()
+    if (!name) {
+      message.error('请输入权限组名称')
+      return
+    }
+    setCreatingGroup(true)
+    try {
+      await saveGroup({ name })
+      const nextGroups = await fetchGroups()
+      setGroups(nextGroups)
+      const created = nextGroups.find((group) => group.name === name)
+      if (created) form.setFieldValue('group_id', created.id)
+      setNewGroupName('')
+      setShowGroupInput(false)
+      message.success('权限组已创建')
+    } catch (err) {
+      message.error(errorMessage(err) || '创建失败')
+    } finally {
+      setCreatingGroup(false)
+    }
+  }
+
+  const submit = async (values: PlanFormValues) => {
+    if (!values.name?.trim()) {
+      message.error('请输入套餐名称')
+      return
+    }
+    if (!values.group_id) {
+      message.error('请选择权限组')
+      return
+    }
+    if (!values.transfer_enable || Number(values.transfer_enable) <= 0) {
+      message.error('请输入套餐流量')
+      return
+    }
+    const payload: Record<string, unknown> = {
+      name: values.name.trim(),
+      content: values.content || '',
+      group_id: values.group_id,
+      transfer_enable: Number(values.transfer_enable),
+      device_limit: values.device_limit ?? null,
+      speed_limit: values.speed_limit ?? null,
+      capacity_limit: values.capacity_limit ?? null,
+      reset_traffic_method:
+        values.reset_traffic_method === 'system' ? null : Number(values.reset_traffic_method),
+    }
+    for (const field of PLAN_PRICE_FIELDS) {
+      payload[field.key] = pricePayload(values[field.key])
+    }
+    if (editingPlan) {
+      payload.id = editingPlan.id
+      if (values.force_update) payload.force_update = 1
+    }
+    setSaving(true)
+    try {
+      await savePlan(payload)
+      message.success(editingPlan ? '套餐已保存' : '套餐已创建')
+      setFormOpen(false)
+      await load()
+    } catch (err) {
+      message.error(errorMessage(err) || '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleShow = async (plan: Plan) => {
+    const key = `show:${plan.id}`
+    if (isPending(key)) return
+    setPending(key, true)
+    const next = Number(plan.show) === 1 ? 0 : 1
+    try {
+      await updatePlan({ id: plan.id, show: next })
+      setItems((list) => list.map((item) => (item.id === plan.id ? { ...item, show: next } : item)))
+      message.success(next === 1 ? '套餐已上架' : '套餐已隐藏')
+    } catch (err) {
+      message.error(errorMessage(err) || '操作失败')
+    } finally {
+      setPending(key, false)
+    }
+  }
+
+  const toggleRenew = async (plan: Plan) => {
+    const key = `renew:${plan.id}`
+    if (isPending(key)) return
+    setPending(key, true)
+    const next = Number(plan.renew) === 1 ? 0 : 1
+    try {
+      await updatePlan({ id: plan.id, renew: next })
+      setItems((list) => list.map((item) => (item.id === plan.id ? { ...item, renew: next } : item)))
+      message.success(next === 1 ? '已开启续费' : '已关闭续费')
+    } catch (err) {
+      message.error(errorMessage(err) || '操作失败')
+    } finally {
+      setPending(key, false)
+    }
+  }
+
+  const reorder = async (ids: number[]) => {
+    try {
+      await sortPlans(ids)
+      message.success('排序已更新')
+      await load()
+    } catch (err) {
+      message.error(errorMessage(err) || '排序失败')
+    }
+  }
+
+  const askDelete = (plan: Plan) => {
+    modal.confirm({
+      title: '删除套餐？',
+      content: `将删除「${plan.name}」。若该套餐下存在订单或用户，后端会拒绝删除。`,
+      okText: '删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: async () => {
+        await dropPlan(plan.id)
+        message.success('套餐已删除')
+        await load()
+      },
+    })
+  }
+
+  const handleDrop = (target: number) => {
+    if (dragIndex === null || dragIndex === target) {
+      setDragIndex(null)
+      setOverIndex(null)
+      return
+    }
+    const ids = items.map((item) => item.id)
+    const [moved] = ids.splice(dragIndex, 1)
+    ids.splice(target, 0, moved)
+    setDragIndex(null)
+    setOverIndex(null)
+    void reorder(ids)
+  }
+
+  const resetOptions = [
+    { label: '跟随系统设置', value: 'system' },
+    { label: '每月1号', value: '0' },
+    { label: '按月重置', value: '1' },
+    { label: '不重置', value: '2' },
+    { label: '每年1月1日', value: '3' },
+    { label: '按年重置', value: '4' },
+  ]
+
+  const formPriceFields = [
+    { key: 'month_price', label: '月付', col: 4 },
+    { key: 'quarter_price', label: '季付', col: 4 },
+    { key: 'half_year_price', label: '半年', col: 4 },
+    { key: 'year_price', label: '年付', col: 4 },
+    { key: 'two_year_price', label: '两年付', col: 4 },
+    { key: 'three_year_price', label: '三年付', col: 4 },
+    { key: 'onetime_price', label: '一次性', col: 12 },
+    { key: 'reset_price', label: '重置包', col: 12 },
+  ]
+
+  const priceColumns: Array<{ key: keyof Plan; label: string }> = [
+    { key: 'month_price', label: '月付' },
+    { key: 'quarter_price', label: '季付' },
+    { key: 'half_year_price', label: '半年付' },
+    { key: 'year_price', label: '年付' },
+    { key: 'two_year_price', label: '两年付' },
+    { key: 'three_year_price', label: '三年付' },
+    { key: 'onetime_price', label: '一次性' },
+    { key: 'reset_price', label: '重置包' },
+  ]
+
+  const columns: TableColumnsType<Plan> = [
+    {
+      title: '排序',
+      key: 'sort',
+      width: 64,
+      render: (_, _plan, index) => (
+        <span
+          draggable
+          title="拖动排序"
+          style={{ cursor: 'move', color: 'var(--v2-text-tertiary)' }}
+          onDragStart={(event) => {
+            setDragIndex(index)
+            setOverIndex(index)
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', String(index))
+          }}
+          onDragEnd={() => {
+            setDragIndex(null)
+            setOverIndex(null)
+          }}
+        >
+          <HolderOutlined aria-hidden="true" />
+        </span>
+      ),
+    },
+    {
+      title: '销售状态',
+      dataIndex: 'show',
+      width: 92,
+      render: (_, plan) => (
+        <Switch
+          size="small"
+          checked={Number(plan.show) === 1}
+          loading={pendingIds.has(`show:${plan.id}`)}
+          onChange={() => void toggleShow(plan)}
+        />
+      ),
+    },
+    {
+      title: '续费',
+      dataIndex: 'renew',
+      width: 64,
+      render: (_, plan) => (
+        <Switch
+          size="small"
+          checked={Number(plan.renew) === 1}
+          loading={pendingIds.has(`renew:${plan.id}`)}
+          onChange={() => void toggleRenew(plan)}
+        />
+      ),
+    },
+    {
+      title: '名称',
+      dataIndex: 'name',
+      width: 130,
+      render: (value: string) => <Typography.Text strong>{value}</Typography.Text>,
+    },
+    {
+      title: '统计',
+      dataIndex: 'count',
+      width: 76,
+      render: (value?: number) => (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+          <TeamOutlined /> {value ?? 0}
+        </span>
+      ),
+    },
+    {
+      title: '流量',
+      dataIndex: 'transfer_enable',
+      width: 76,
+      render: (value: number) => `${value} GB`,
+    },
+    {
+      title: '设备数限制',
+      dataIndex: 'device_limit',
+      width: 108,
+      render: (value: number | null) => (value !== null && value !== undefined ? value : '-'),
+    },
+    ...priceColumns.map((col) => ({
+      title: col.label,
+      dataIndex: col.key as string,
+      width: 80,
+      render: (value: unknown) =>
+        value !== null && value !== undefined ? formatMoney(Number(value)) : '-',
+    })),
+    {
+      title: '权限组',
+      dataIndex: 'group_id',
+      width: 86,
+      render: (value: number) => (
+        <Tag>{groupMap.get(Number(value)) || value}</Tag>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 96,
+      align: 'right' as const,
+      render: (_, plan) => (
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: [
+              { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+              { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+            ],
+            onClick: ({ key }) => {
+              if (key === 'edit') openEdit(plan)
+              if (key === 'delete') askDelete(plan)
+            },
+          }}
+        >
+          <Button size="small">
+            操作 <DownOutlined />
+          </Button>
+        </Dropdown>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      {error ? <div className="v2-alert v2-alert-danger">{error}</div> : null}
+
+      <div className="v2-block">
+        <div className="v2-block-toolbar">
+          <Button icon={<PlusOutlined />} onClick={openCreate}>
+            添加订阅
+          </Button>
+          <div className="v2-block-toolbar-right">
+            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
+              刷新
+            </Button>
+          </div>
+        </div>
+        <Table<Plan>
+          rowKey="id"
+          columns={columns}
+          dataSource={items}
+          loading={loading}
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          onRow={(_, index) => ({
+            onDragOver: (event) => {
+              event.preventDefault()
+              if (index !== undefined) setOverIndex(index)
+            },
+            onDrop: (event) => {
+              event.preventDefault()
+              if (index !== undefined) handleDrop(index)
+            },
+            style:
+              dragIndex !== null && overIndex === index && dragIndex !== index
+                ? { background: 'var(--v2-primary-tint)' }
+                : undefined,
+          })}
+        />
+      </div>
+
+      <Drawer
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        size={isDesktop ? '35%' : '100%'}
+        destroyOnHidden
+        title={editingPlan ? '编辑订阅' : '新建订阅'}
+        footer={
+          <Flex justify="flex-end" gap={8}>
+            <Button onClick={() => setFormOpen(false)}>取消</Button>
+            <Button type="primary" loading={saving} onClick={() => form.submit()}>
+              提交
+            </Button>
+          </Flex>
+        }
+      >
+        <Form<PlanFormValues> form={form} layout="vertical" requiredMark={false} onFinish={submit}>
+          <Form.Item name="name" label="套餐名称" rules={[{ required: true, message: '请输入套餐名称' }]}>
+            <Input placeholder="请输入套餐名称" />
+          </Form.Item>
+
+          <Form.Item name="content" label="套餐描述">
+            <Input.TextArea rows={4} placeholder="请输入套餐描述，支持HTML" />
+          </Form.Item>
+
+          <Typography.Text strong style={{ display: 'block', marginBottom: 12 }}>
+            售价设置
+          </Typography.Text>
+          <Row gutter={10}>
+            {formPriceFields.slice(0, 6).map((field) => (
+              <Col key={field.key} xs={12} sm={8} md={4}>
+                <Form.Item name={field.key} label={field.label}>
+                  <InputNumber style={{ width: '100%' }} min={0} step={0.01} placeholder="留空则不出售" />
+                </Form.Item>
+              </Col>
+            ))}
+          </Row>
+          <Row gutter={10}>
+            {formPriceFields.slice(6).map((field) => (
+              <Col key={field.key} xs={24} md={12}>
+                <Form.Item name={field.key} label={field.label}>
+                  <InputNumber
+                    style={{ width: '100%' }}
+                    min={0}
+                    step={0.01}
+                    suffix={currencySymbol}
+                    placeholder="留空则不出售"
+                  />
+                </Form.Item>
+              </Col>
+            ))}
+          </Row>
+
+          <Form.Item
+            name="transfer_enable"
+            label="套餐流量"
+            rules={[{ required: true, message: '请输入套餐流量' }]}
+          >
+            <InputNumber style={{ width: '100%' }} min={1} suffix="GB" placeholder="请输入套餐流量" />
+          </Form.Item>
+
+          <Form.Item name="device_limit" label="设备数限制">
+            <InputNumber style={{ width: '100%' }} min={0} placeholder="留空则不限制" />
+          </Form.Item>
+
+          <Form.Item label="权限组" required>
+            <Flex gap={8}>
+              <Form.Item name="group_id" noStyle rules={[{ required: true, message: '请选择权限组' }]}>
+                <Select
+                  placeholder="请选择权限组"
+                  style={{ flex: 1 }}
+                  options={groups.map((group) => ({ label: group.name, value: group.id }))}
+                />
+              </Form.Item>
+              <Button onClick={() => setShowGroupInput((value) => !value)} style={{ flexShrink: 0 }}>
+                添加权限组
+              </Button>
+            </Flex>
+          </Form.Item>
+          {showGroupInput ? (
+            <Flex gap={8} style={{ marginBottom: 16 }}>
+              <Input
+                value={newGroupName}
+                onChange={(event) => setNewGroupName(event.target.value)}
+                onPressEnter={(event) => {
+                  event.preventDefault()
+                  void createGroup()
+                }}
+                placeholder="输入权限组名称"
+              />
+              <Button loading={creatingGroup} onClick={() => void createGroup()}>
+                保存
+              </Button>
+            </Flex>
+          ) : null}
+
+          <Form.Item name="reset_traffic_method" label="流量重置方式">
+            <Select options={resetOptions} />
+          </Form.Item>
+
+          <Form.Item name="capacity_limit" label="最大容纳用户量">
+            <InputNumber style={{ width: '100%' }} min={0} placeholder="留空则不限制" />
+          </Form.Item>
+
+          <Form.Item name="speed_limit" label="限速">
+            <InputNumber style={{ width: '100%' }} min={0} suffix="Mbps" placeholder="留空则不限制" />
+          </Form.Item>
+
+          {editingPlan ? (
+            <Form.Item
+              name="force_update"
+              valuePropName="checked"
+              style={{ marginTop: 24, marginBottom: 0 }}
+            >
+              <Checkbox>强制更新到用户</Checkbox>
+            </Form.Item>
+          ) : null}
+        </Form>
+      </Drawer>
+    </div>
+  )
+}

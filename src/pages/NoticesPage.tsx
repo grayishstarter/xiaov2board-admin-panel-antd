@@ -1,0 +1,261 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  App as AntdApp,
+  Button,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Switch,
+  Table,
+  Tag,
+  Typography,
+  type TableColumnsType,
+} from 'antd'
+import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { dropNotice, fetchNotices, saveNotice, toggleNotice } from '@/api/notices'
+import TableEmpty from '@/components/TableEmpty'
+import { errorMessage } from '@/lib/http'
+import { formatDate } from '@/lib/format'
+import { usePendingIds } from '@/hooks/usePendingIds'
+import type { Notice } from '@/types/api'
+
+interface NoticeFormValues {
+  title: string
+  content: string
+  tags?: string[]
+  img_url?: string
+}
+
+export default function NoticesPage() {
+  const { message, modal } = AntdApp.useApp()
+  const [form] = Form.useForm<NoticeFormValues>()
+  const [notices, setNotices] = useState<Notice[]>([])
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const { pendingIds, isPending, setPending } = usePendingIds<string>()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<Notice | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setNotices((await fetchNotices()) ?? [])
+    } catch (err) {
+      setError(errorMessage(err) || '公告加载失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const openCreate = () => {
+    setEditing(null)
+    form.resetFields()
+    form.setFieldsValue({ title: '', content: '', tags: [], img_url: '' })
+    setDialogOpen(true)
+  }
+
+  const openEdit = (notice: Notice) => {
+    setEditing(notice)
+    form.setFieldsValue({
+      title: notice.title,
+      content: notice.content,
+      tags: Array.isArray(notice.tags) ? notice.tags : [],
+      img_url: notice.img_url || '',
+    })
+    setDialogOpen(true)
+  }
+
+  const submit = async (values: NoticeFormValues) => {
+    setSaving(true)
+    try {
+      await saveNotice({
+        ...(editing ? { id: editing.id } : {}),
+        title: values.title.trim(),
+        content: values.content,
+        tags: values.tags?.length ? values.tags : null,
+        img_url: values.img_url?.trim() || null,
+      })
+      message.success(editing ? '公告已保存' : '公告已创建')
+      setDialogOpen(false)
+      await load()
+    } catch (err) {
+      message.error(errorMessage(err) || '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggle = async (notice: Notice) => {
+    const key = String(notice.id)
+    if (isPending(key)) return
+    setPending(key, true)
+    try {
+      await toggleNotice(notice.id)
+      message.success(Number(notice.show) === 1 ? '公告已隐藏' : '公告已显示')
+      await load()
+    } catch (err) {
+      message.error(errorMessage(err) || '操作失败')
+    } finally {
+      setPending(key, false)
+    }
+  }
+
+  const remove = (notice: Notice) => {
+    modal.confirm({
+      title: '删除公告？',
+      content: `将删除「${notice.title}」，操作不可撤销。`,
+      okText: '删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: async () => {
+        await dropNotice(notice.id)
+        message.success('公告已删除')
+        await load()
+      },
+    })
+  }
+
+  const columns: TableColumnsType<Notice> = [
+    {
+      title: '#',
+      dataIndex: 'id',
+      width: 70,
+      render: (value: number) => <Typography.Text type="secondary">{value}</Typography.Text>,
+    },
+    {
+      title: '显示',
+      key: 'show',
+      width: 80,
+      render: (_, notice) => (
+        <Switch
+          size="small"
+          checked={Number(notice.show) === 1}
+          loading={pendingIds.has(String(notice.id))}
+          onChange={() => void toggle(notice)}
+        />
+      ),
+    },
+    {
+      title: '标题',
+      dataIndex: 'title',
+      render: (value: string) => <Typography.Text strong>{value}</Typography.Text>,
+    },
+    {
+      title: '标签',
+      key: 'tags',
+      width: 220,
+      render: (_, notice) =>
+        notice.tags?.length ? (
+          <Flex gap={4} wrap>
+            {notice.tags.map((tag) => (
+              <Tag key={tag}>{tag}</Tag>
+            ))}
+          </Flex>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'created_at',
+      width: 170,
+      render: (value: number) => (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {formatDate(value)}
+        </Typography.Text>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 150,
+      align: 'right',
+      render: (_, notice) => (
+        <Flex gap={4} justify="flex-end">
+          <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(notice)}>
+            编辑
+          </Button>
+          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(notice)}>
+            删除
+          </Button>
+        </Flex>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <div className="v2-block">
+        <div className="v2-block-toolbar">
+          <Button icon={<PlusOutlined />} onClick={openCreate}>
+            添加公告
+          </Button>
+          <div className="v2-block-toolbar-right">
+            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
+              刷新
+            </Button>
+          </div>
+        </div>
+        {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
+        <Table<Notice>
+          rowKey="id"
+          columns={columns}
+          dataSource={notices}
+          loading={loading}
+          pagination={false}
+          scroll={{ x: 760 }}
+          locale={{
+            emptyText: (
+              <TableEmpty
+                description="还没有公告，发布第一条公告后用户登录前台即可看到"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
+                    发布公告
+                  </Button>
+                }
+              />
+            ),
+          }}
+        />
+      </div>
+
+      <Modal
+        open={dialogOpen}
+        onCancel={() => setDialogOpen(false)}
+        onOk={() => form.submit()}
+        confirmLoading={saving}
+        okText={editing ? '保存' : '创建'}
+        cancelText="取消"
+        width={680}
+        destroyOnHidden
+        title={editing ? '编辑公告' : '添加公告'}
+      >
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+          公告内容支持 HTML。新建公告默认隐藏，保存后可在此开启显示。
+        </Typography.Paragraph>
+        <Form<NoticeFormValues> form={form} layout="vertical" requiredMark={false} onFinish={submit}>
+          <Form.Item name="title" label="标题" rules={[{ required: true, message: '请输入公告标题' }]}>
+            <Input placeholder="请输入公告标题" />
+          </Form.Item>
+          <Form.Item name="content" label="内容" rules={[{ required: true, message: '请输入公告内容' }]}>
+            <Input.TextArea rows={8} placeholder="请输入公告内容，支持 HTML" />
+          </Form.Item>
+          <Form.Item name="tags" label="标签">
+            <Select mode="tags" placeholder="输入后回车添加标签" tokenSeparators={[',']} />
+          </Form.Item>
+          <Form.Item name="img_url" label="图片 URL（选填）">
+            <Input placeholder="https://example.com/notice.png" />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  )
+}

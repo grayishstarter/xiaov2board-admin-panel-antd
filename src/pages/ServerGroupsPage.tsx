@@ -1,0 +1,195 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  App as AntdApp,
+  Button,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Table,
+  Tag,
+  Typography,
+  type TableColumnsType,
+} from 'antd'
+import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import TableEmpty from '@/components/TableEmpty'
+import { dropGroup, fetchGroups, saveGroup } from '@/api/nodes'
+import { errorMessage } from '@/lib/http'
+import type { ServerGroup } from '@/types/api'
+
+export default function ServerGroupsPage() {
+  const { message, modal } = AntdApp.useApp()
+  const [form] = Form.useForm<{ name: string }>()
+  const [groups, setGroups] = useState<ServerGroup[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<ServerGroup | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setGroups(await fetchGroups())
+    } catch (err) {
+      setError(errorMessage(err) || '权限组加载失败')
+      setGroups([])
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const openCreate = () => {
+    setEditing(null)
+    form.resetFields()
+    setDialogOpen(true)
+  }
+
+  const openEdit = (group: ServerGroup) => {
+    setEditing(group)
+    form.setFieldsValue({ name: group.name })
+    setDialogOpen(true)
+  }
+
+  const submit = async (values: { name: string }) => {
+    if (!values.name?.trim()) {
+      message.error('请输入组名')
+      return
+    }
+    setSaving(true)
+    try {
+      await saveGroup({ ...(editing ? { id: editing.id } : {}), name: values.name.trim() })
+      message.success(editing ? '权限组已保存' : '权限组已创建')
+      setDialogOpen(false)
+      await load()
+    } catch (err) {
+      message.error(errorMessage(err) || '保存失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const remove = (group: ServerGroup) => {
+    modal.confirm({
+      title: '删除权限组？',
+      content: `将删除「${group.name}」。如果该组已被用户、订阅或节点使用，后端会拒绝删除。`,
+      okText: '删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: async () => {
+        await dropGroup(group.id)
+        message.success('权限组已删除')
+        await load()
+      },
+    })
+  }
+
+  const columns: TableColumnsType<ServerGroup> = [
+    {
+      title: '组 ID',
+      dataIndex: 'id',
+      width: 90,
+      render: (value: number) => <Typography.Text type="secondary">#{value}</Typography.Text>,
+    },
+    {
+      title: '组名称',
+      dataIndex: 'name',
+      render: (value: string) => (
+        <Tag color="blue" style={{ fontSize: 13 }}>
+          {value}
+        </Tag>
+      ),
+    },
+    {
+      title: '用户数量',
+      dataIndex: 'user_count',
+      width: 120,
+      render: (value?: number) => value ?? '—',
+    },
+    {
+      title: '节点数量',
+      dataIndex: 'server_count',
+      width: 120,
+      render: (value?: number) => value ?? '—',
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 150,
+      align: 'right',
+      render: (_, group) => (
+        <Flex gap={4} justify="flex-end">
+          <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(group)}>
+            编辑
+          </Button>
+          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(group)}>
+            删除
+          </Button>
+        </Flex>
+      ),
+    },
+  ]
+
+  return (
+    <div>
+      <div className="v2-block">
+        <div className="v2-block-toolbar">
+          <Button icon={<PlusOutlined />} onClick={openCreate}>
+            添加权限组
+          </Button>
+          <div className="v2-block-toolbar-right">
+            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
+              刷新
+            </Button>
+          </div>
+        </div>
+        {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
+        <Table<ServerGroup>
+          rowKey="id"
+          columns={columns}
+          dataSource={groups}
+          loading={loading}
+          pagination={false}
+          scroll={{ x: 640 }}
+          locale={{
+            emptyText: (
+              <TableEmpty
+                description="还没有权限组，先创建一个权限组，再把节点和订阅关联到它"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
+                    新建权限组
+                  </Button>
+                }
+              />
+            ),
+          }}
+        />
+      </div>
+
+      <Modal
+        open={dialogOpen}
+        onCancel={() => setDialogOpen(false)}
+        onOk={() => form.submit()}
+        confirmLoading={saving}
+        okText={editing ? '保存' : '创建'}
+        cancelText="取消"
+        title={editing ? '编辑权限组' : '添加权限组'}
+        destroyOnHidden
+      >
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+          组名仅用于后台识别，建议使用简短、明确的名称。
+        </Typography.Paragraph>
+        <Form form={form} layout="vertical" requiredMark={false} onFinish={submit}>
+          <Form.Item name="name" label="组名" rules={[{ required: true, message: '请输入组名' }]}>
+            <Input placeholder="例如 标准" autoFocus />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  )
+}
