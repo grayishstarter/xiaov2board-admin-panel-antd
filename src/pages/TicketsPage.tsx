@@ -26,6 +26,8 @@ import { errorMessage } from '@/lib/http'
 import { formatDate } from '@/lib/format'
 import type { Ticket, TicketDetail, User } from '@/types/api'
 
+const DETAIL_POLL_INTERVAL_MS = 10_000
+
 const LEVEL_MAP: Record<number, { label: string; color: string }> = {
   0: { label: '低', color: 'default' },
   1: { label: '中', color: 'warning' },
@@ -36,11 +38,39 @@ function levelInfo(level: number) {
   return LEVEL_MAP[Number(level)] || { label: `等级 ${level}`, color: 'default' }
 }
 
+/** 比较工单详情是否变化，轮询返回相同数据时复用旧 state，避免无意义重渲染 */
+function isSameTicketDetail(prev: TicketDetail, next: TicketDetail): boolean {
+  const { message: prevMessages, ...prevRest } = prev
+  const { message: nextMessages, ...nextRest } = next
+  if (JSON.stringify(prevRest) !== JSON.stringify(nextRest)) return false
+  if (prevMessages.length !== nextMessages.length) return false
+  for (let index = 0; index < prevMessages.length; index += 1) {
+    const a = prevMessages[index]
+    const b = nextMessages[index]
+    if (
+      a.id !== b.id ||
+      a.user_id !== b.user_id ||
+      a.message !== b.message ||
+      a.is_me !== b.is_me ||
+      a.created_at !== b.created_at ||
+      a.updated_at !== b.updated_at
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 export default function TicketsPage() {
   const navigate = useNavigate()
   const { message, modal } = AntdApp.useApp()
   const screens = Grid.useBreakpoint()
   const isDesktop = screens.md ?? window.innerWidth >= 768
+  const coarsePointer =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  const mobileKeyboardMode = !isDesktop || coarsePointer
 
   const [searchParams, setSearchParams] = useSearchParams()
   const initialParams = useRef<URLSearchParams | null>(null)
@@ -69,6 +99,8 @@ export default function TicketsPage() {
   const [trafficOpen, setTrafficOpen] = useState(false)
   const [viewportBox, setViewportBox] = useState<{ height: number; top: number } | null>(null)
   const messagesRef = useRef<HTMLDivElement | null>(null)
+  const shouldStickBottomRef = useRef(true)
+  const lastScrolledTicketRef = useRef<number | null>(null)
   const emailTimer = useRef<number | null>(null)
   const requestSeq = useRef(0)
   const detailSeq = useRef(0)
@@ -185,7 +217,7 @@ export default function TicketsPage() {
     try {
       const result = await fetchTicketDetail(id)
       if (seq !== detailSeq.current) return undefined
-      setDetail(result)
+      setDetail((prev) => (prev && isSameTicketDetail(prev, result) ? prev : result))
       return result
     } finally {
       if (seq === detailSeq.current) {
@@ -197,6 +229,8 @@ export default function TicketsPage() {
 
   const openDetail = (ticket: Ticket) => {
     activeIdRef.current = ticket.id
+    shouldStickBottomRef.current = true
+    lastScrolledTicketRef.current = null
     setActiveId(ticket.id)
     setDetailOpen(true)
     setDetail(null)
@@ -212,27 +246,42 @@ export default function TicketsPage() {
       })
   }
 
-  // 打开详情时每 5 秒刷新一次
+  // 打开详情时每 10 秒刷新一次
   useEffect(() => {
     if (!detailOpen || !activeId) return
     const timer = window.setInterval(() => {
       if (document.hidden || detailLoadingRef.current) return
       void loadDetail(activeId)
-    }, 5000)
+    }, DETAIL_POLL_INTERVAL_MS)
     return () => window.clearInterval(timer)
   }, [detailOpen, activeId, loadDetail])
 
-  // 仅在新消息到达时滚动到底部，避免轮询刷新时反复触发滚动
+  // 新消息到达时，仅在首次打开、自己发送回复或用户本就停留在底部时跟随滚动
   const messageCount = detail?.message?.length ?? 0
   const lastMessageId = messageCount ? detail?.message?.[messageCount - 1]?.id : null
   useEffect(() => {
     const el = messagesRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (!el) return
+    if (activeId !== null && lastScrolledTicketRef.current !== activeId) {
+      lastScrolledTicketRef.current = activeId
+      shouldStickBottomRef.current = true
+      el.scrollTop = el.scrollHeight
+      return
+    }
+    if (shouldStickBottomRef.current) {
+      el.scrollTop = el.scrollHeight
+    }
   }, [activeId, messageCount, lastMessageId])
 
-  // 移动端打开详情时锁定背景滚动，并按可视视口（虚拟键盘）调整抽屉高度
+  const handleMessagesScroll = () => {
+    const el = messagesRef.current
+    if (!el) return
+    shouldStickBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 80
+  }
+
+  // 移动端/触屏打开详情时锁定背景滚动，并按可视视口（虚拟键盘）调整抽屉高度
   useEffect(() => {
-    if (!detailOpen || isDesktop) {
+    if (!detailOpen || !mobileKeyboardMode) {
       setViewportBox(null)
       return
     }
@@ -256,7 +305,7 @@ export default function TicketsPage() {
       vv?.removeEventListener('scroll', syncViewport)
       window.removeEventListener('resize', syncViewport)
     }
-  }, [detailOpen, isDesktop])
+  }, [detailOpen, mobileKeyboardMode])
 
   const submitReply = async () => {
     if (!activeId) return
@@ -269,6 +318,7 @@ export default function TicketsPage() {
       await replyTicket({ id: activeId, message: replyText.trim() })
       setReplyText('')
       message.success('回复已发送')
+      shouldStickBottomRef.current = true
       await Promise.all([loadDetail(activeId), load()])
     } catch (err) {
       message.error(errorMessage(err) || '回复失败')
@@ -452,8 +502,8 @@ export default function TicketsPage() {
           setDetail(null)
         }}
         size={isDesktop ? '35%' : '100%'}
-        // 桌面端保留焦点陷阱；移动端虚拟键盘/视口变化时避免焦点被强制拉回第一个按钮
-        focusable={{ trap: isDesktop }}
+        // 桌面端保留焦点陷阱；移动端/触屏虚拟键盘与视口变化时避免焦点被强制拉回第一个按钮
+        focusable={{ trap: isDesktop && !coarsePointer }}
         styles={{
           wrapper: viewportBox
             ? { top: viewportBox.top, height: viewportBox.height, bottom: 'auto' }
@@ -531,6 +581,7 @@ export default function TicketsPage() {
 
         <div
           ref={messagesRef}
+          onScroll={handleMessagesScroll}
           style={{
             flex: 1,
             minHeight: 0,
