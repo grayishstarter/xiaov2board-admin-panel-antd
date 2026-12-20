@@ -18,6 +18,8 @@ import {
   type TableColumnsType,
 } from 'antd'
 import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
   DeleteOutlined,
   HolderOutlined,
   EditOutlined,
@@ -35,6 +37,8 @@ import { formatMoney, getCurrencySymbol, setCurrencySymbol } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
 import type { Plan, ServerGroup } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 interface PlanFormValues {
   name: string
@@ -55,7 +59,27 @@ function pricePayload(value: unknown) {
   return Number.isFinite(num) ? Math.round(num * 100) : null
 }
 
+const PLANS_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'sort', label: '排序' },
+  { key: 'show', label: '销售状态' },
+  { key: 'renew', label: '续费' },
+  { key: 'name', label: '名称' },
+  { key: 'count', label: '统计' },
+  { key: 'transfer_enable', label: '流量' },
+  { key: 'device_limit', label: '设备数限制' },
+  { key: 'month_price', label: '月付' },
+  { key: 'quarter_price', label: '季付' },
+  { key: 'half_year_price', label: '半年付' },
+  { key: 'year_price', label: '年付' },
+  { key: 'two_year_price', label: '两年付' },
+  { key: 'three_year_price', label: '三年付' },
+  { key: 'onetime_price', label: '一次性' },
+  { key: 'reset_price', label: '重置包' },
+  { key: 'group_id', label: '权限组' },
+]
+
 export default function PlansPage() {
+  const tablePrefs = useTablePrefs('plans', PLANS_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
   const drawerSize = useResponsiveDrawerSize('form')
   const [form] = Form.useForm<PlanFormValues>()
@@ -250,13 +274,26 @@ export default function PlansPage() {
   }
 
   const reorder = async (ids: number[]) => {
+    if (isPending('sort')) return
+    setPending('sort', true)
     try {
       await sortPlans(ids)
       message.success('排序已更新')
       await load()
     } catch (err) {
       message.error(errorMessage(err) || '排序失败')
+    } finally {
+      setPending('sort', false)
     }
+  }
+
+  const movePlan = (index: number, delta: number) => {
+    const target = index + delta
+    if (target < 0 || target >= items.length) return
+    const ids = items.map((item) => item.id)
+    const [moved] = ids.splice(index, 1)
+    ids.splice(target, 0, moved)
+    void reorder(ids)
   }
 
   const askDelete = (plan: Plan) => {
@@ -323,25 +360,45 @@ export default function PlansPage() {
     {
       title: '排序',
       key: 'sort',
-      width: 62,
+      width: 112,
       render: (_, _plan, index) => (
-        <span
-          draggable
-          title="拖动排序"
-          style={{ cursor: 'move', color: 'var(--v2-text-tertiary)' }}
-          onDragStart={(event) => {
-            setDragIndex(index)
-            setOverIndex(index)
-            event.dataTransfer.effectAllowed = 'move'
-            event.dataTransfer.setData('text/plain', String(index))
-          }}
-          onDragEnd={() => {
-            setDragIndex(null)
-            setOverIndex(null)
-          }}
-        >
-          <HolderOutlined aria-hidden="true" />
-        </span>
+        <Flex align="center" gap={2}>
+          <span
+            draggable
+            title="拖动排序"
+            style={{ cursor: 'move', color: 'var(--v2-text-tertiary)', display: 'inline-flex' }}
+            onDragStart={(event) => {
+              setDragIndex(index)
+              setOverIndex(index)
+              event.dataTransfer.effectAllowed = 'move'
+              event.dataTransfer.setData('text/plain', String(index))
+            }}
+            onDragEnd={() => {
+              setDragIndex(null)
+              setOverIndex(null)
+            }}
+          >
+            <HolderOutlined aria-hidden="true" />
+          </span>
+          <Button
+            type="text"
+            size="small"
+            icon={<ArrowUpOutlined />}
+            aria-label="上移"
+            title="上移"
+            disabled={index === 0 || isPending('sort')}
+            onClick={() => movePlan(index, -1)}
+          />
+          <Button
+            type="text"
+            size="small"
+            icon={<ArrowDownOutlined />}
+            aria-label="下移"
+            title="下移"
+            disabled={index === items.length - 1 || isPending('sort')}
+            onClick={() => movePlan(index, 1)}
+          />
+        </Flex>
       ),
     },
     {
@@ -390,14 +447,12 @@ export default function PlansPage() {
       title: '流量',
       dataIndex: 'transfer_enable',
       width: 84,
-      align: 'right',
       render: (value: number) => <span className="v2-num-cell">{value} GB</span>,
     },
     {
       title: '设备数限制',
       dataIndex: 'device_limit',
       width: 108,
-      align: 'right',
       render: (value: number | null) => (
         <span className="v2-num-cell">{value !== null && value !== undefined ? value : '-'}</span>
       ),
@@ -406,7 +461,6 @@ export default function PlansPage() {
       title: col.label,
       dataIndex: col.key as string,
       width: 82,
-      align: 'right' as const,
       render: (value: unknown) =>
         value !== null && value !== undefined ? (
           <span className="v2-num-cell">{formatMoney(Number(value))}</span>
@@ -455,14 +509,23 @@ export default function PlansPage() {
             添加订阅
           </Button>
           <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={PLANS_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
               刷新
             </Button>
           </div>
         </div>
         <Table<Plan>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={items}
           loading={loading}
           pagination={false}

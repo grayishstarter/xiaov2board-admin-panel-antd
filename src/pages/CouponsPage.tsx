@@ -39,6 +39,8 @@ import { formatDate, formatMoney } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import type { Coupon, Plan } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 interface CouponFormValues {
   name: string
@@ -290,7 +292,18 @@ function CouponModal({ open, coupon, plans, saving, onCancel, onSubmit }: Coupon
   )
 }
 
+const COUPONS_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: '#' },
+  { key: 'show', label: '启用' },
+  { key: 'name', label: '券名称' },
+  { key: 'type', label: '类型 / 数值' },
+  { key: 'code', label: '券码' },
+  { key: 'limit_use', label: '剩余次数' },
+  { key: 'validity', label: '有效期' },
+]
+
 export default function CouponsPage() {
+  const tablePrefs = useTablePrefs('coupons', COUPONS_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
   const [coupons, setCoupons] = useState<Coupon[]>([])
   const [total, setTotal] = useState(0)
@@ -478,7 +491,6 @@ export default function CouponsPage() {
       title: '剩余次数',
       dataIndex: 'limit_use',
       width: 90,
-      align: 'right',
       render: (value: number | null) => (
         <span className="v2-num-cell">{value === null ? '无限' : value}</span>
       ),
@@ -534,6 +546,14 @@ export default function CouponsPage() {
             添加优惠券
           </Button>
           <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={COUPONS_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
               刷新
             </Button>
@@ -541,8 +561,9 @@ export default function CouponsPage() {
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         <Table<Coupon>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={coupons}
           loading={loading}
           scroll={{ x: 984 }}

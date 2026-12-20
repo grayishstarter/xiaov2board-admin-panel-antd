@@ -8,12 +8,19 @@ import {
   LogoutOutlined,
   MenuOutlined,
   MoonOutlined,
+  SearchOutlined,
   UserOutlined,
 } from '@ant-design/icons'
 import { useAuth } from '@/auth/AuthContext'
 import { useThemeMode } from '@/theme/ThemeContext'
+import CommandPalette from '@/components/CommandPalette'
+import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { getRuntimeConfig, isRuntimeConfigured } from '@/lib/runtime'
 import { findNavGroupLabel, findNavItem, navGroups } from './nav'
+
+const isMacPlatform =
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent || '')
+const searchShortcut = isMacPlatform ? '⌘ K' : 'Ctrl K'
 
 export default function AppLayout() {
   const location = useLocation()
@@ -21,9 +28,11 @@ export default function AppLayout() {
   const { message } = AntdApp.useApp()
   const { mode, toggle } = useThemeMode()
   const { email, displayName, logout } = useAuth()
+  const online = useOnlineStatus()
   const runtime = getRuntimeConfig()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
 
   const current = findNavItem(location.pathname)
   const pageTitle = current?.title || '控制台'
@@ -41,6 +50,17 @@ export default function AppLayout() {
     setSidebarOpen(false)
     window.scrollTo(0, 0)
   }, [location.pathname])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setCommandOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   useEffect(() => {
     if (!sidebarOpen) return
@@ -177,6 +197,17 @@ export default function AppLayout() {
           </div>
 
           <div className="v2-header-actions">
+            <button
+              type="button"
+              className="v2-header-search"
+              onClick={() => setCommandOpen(true)}
+              aria-label="搜索页面"
+            >
+              <SearchOutlined />
+              <span className="v2-header-search-text">搜索页面</span>
+              <kbd className="v2-header-search-kbd">{searchShortcut}</kbd>
+            </button>
+
             <Tooltip
               title={
                 mode === 'dark'
@@ -222,6 +253,11 @@ export default function AppLayout() {
 
       <main id="main-container" tabIndex={-1}>
         <div className="v2-main-padding">
+          {!online ? (
+            <div className="v2-alert v2-alert-warning" role="status">
+              当前网络已断开，页面数据可能不是最新；恢复连接后会自动重试刷新。
+            </div>
+          ) : null}
           {!isRuntimeConfigured() ? (
             <div className="v2-alert v2-alert-warning" style={{ marginBottom: 20 }}>
               未找到后台路径配置，请检查后台模板注入的 window.settings.secure_path。
@@ -232,6 +268,8 @@ export default function AppLayout() {
           </div>
         </div>
       </main>
+
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
     </div>
   )
 }

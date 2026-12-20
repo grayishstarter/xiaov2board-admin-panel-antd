@@ -37,6 +37,10 @@ export interface ThemePalette {
   danger: string
   dangerBg: string
   dangerBorder: string
+  /** 图形指示色：用于状态圆点等小面积图形，亮色下比文字语义色更鲜亮 */
+  dotSuccess: string
+  dotWarning: string
+  dotDanger: string
   info: string
   infoBg: string
   infoBorder: string
@@ -102,6 +106,9 @@ export const PALETTES: Record<ThemeMode, ThemePalette> = {
     danger: '#b42318',
     dangerBg: '#fdeeee',
     dangerBorder: '#f4c9c5',
+    dotSuccess: '#16a34a',
+    dotWarning: '#f59e0b',
+    dotDanger: '#ef4444',
     info: '#245b9e',
     infoBg: '#edf3fa',
     infoBorder: '#c6d7ec',
@@ -160,6 +167,9 @@ export const PALETTES: Record<ThemeMode, ThemePalette> = {
     danger: '#f87171',
     dangerBg: 'rgba(248, 113, 113, 0.13)',
     dangerBorder: 'rgba(248, 113, 113, 0.32)',
+    dotSuccess: '#4ade80',
+    dotWarning: '#fbbf24',
+    dotDanger: '#f87171',
     info: '#93b4f9',
     infoBg: 'rgba(122, 162, 247, 0.14)',
     infoBorder: 'rgba(122, 162, 247, 0.36)',
@@ -220,6 +230,9 @@ const CSS_VAR_MAP: Record<keyof ThemePalette, string> = {
   danger: '--v2-danger',
   dangerBg: '--v2-danger-bg',
   dangerBorder: '--v2-danger-border',
+  dotSuccess: '--v2-dot-success',
+  dotWarning: '--v2-dot-warning',
+  dotDanger: '--v2-dot-danger',
   info: '--v2-info',
   infoBg: '--v2-info-bg',
   infoBorder: '--v2-info-border',

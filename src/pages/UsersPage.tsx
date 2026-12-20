@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import {
   App as AntdApp,
@@ -8,11 +8,14 @@ import {
   Dropdown,
   Flex,
   Form,
+  Grid,
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Row,
   Select,
+  Skeleton,
   Space,
   Table,
   Tooltip,
@@ -59,11 +62,12 @@ import FilterDrawer, { type FilterKey } from '@/components/FilterDrawer'
 import RowActions from '@/components/RowActions'
 import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
-import UserEditDrawer from '@/components/users/UserEditDrawer'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import { PERIOD_OPTIONS } from '@/lib/constants'
 import { formatBytes, formatDate, formatMoney } from '@/lib/format'
 import type { FilterRule, Plan, ServerGroup, User, UserStatRecord } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 
 interface UserCreateForm {
@@ -74,6 +78,8 @@ interface UserCreateForm {
   expired_at?: Dayjs | null
   batch_count?: number
 }
+
+const UserEditDrawer = lazy(() => import('@/components/users/UserEditDrawer'))
 
 const SORT_OPTIONS = [
   { label: '最新注册', value: 'created_at:DESC' },
@@ -114,7 +120,23 @@ function parseUsersFilters(params: URLSearchParams): FilterRule[] {
   return list
 }
 
+const USERS_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: 'ID' },
+  { key: 'email', label: '邮箱' },
+  { key: 'status', label: '状态' },
+  { key: 'plan', label: '订阅 / 权限组' },
+  { key: 'total_used', label: '已用流量' },
+  { key: 'transfer_enable', label: '总流量' },
+  { key: 'device', label: '设备数' },
+  { key: 'balance', label: '余额' },
+  { key: 'expired_at', label: '到期时间' },
+  { key: 'created_at', label: '注册时间' },
+]
+
 export default function UsersPage() {
+  const tablePrefs = useTablePrefs('users', USERS_COLUMN_OPTIONS)
+  const screens = Grid.useBreakpoint()
+  const isMobile = !(screens.md ?? window.innerWidth >= 768)
   const navigate = useNavigate()
   const { message, modal } = AntdApp.useApp()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -545,9 +567,9 @@ export default function UsersPage() {
     { key: 'assign', icon: <PlusOutlined />, label: '分配订单' },
     { key: 'copySubscribe', icon: <CopyOutlined />, label: '复制订阅URL' },
     { key: 'reset', icon: <ReloadOutlined />, label: '重置UUID及订阅URL' },
-    { key: 'orders', icon: <AccountBookOutlined />, label: 'TA的订单' },
-    { key: 'invites', icon: <UsergroupAddOutlined />, label: 'TA的邀请' },
-    { key: 'traffic', icon: <LineChartOutlined />, label: 'TA的流量记录' },
+    { key: 'orders', icon: <AccountBookOutlined />, label: '查看订单' },
+    { key: 'invites', icon: <UsergroupAddOutlined />, label: '邀请记录' },
+    { key: 'traffic', icon: <LineChartOutlined />, label: '流量记录' },
     { type: 'divider' },
     { key: 'remove', icon: <DeleteOutlined />, label: '删除用户', danger: true },
   ]
@@ -678,7 +700,6 @@ export default function UsersPage() {
       title: '已用(G)',
       key: 'total_used',
       width: 86,
-      align: 'right',
       render: (_, user) => {
         const rawUsed =
           user.total_used !== undefined && user.total_used !== null
@@ -694,7 +715,6 @@ export default function UsersPage() {
       title: '流量(G)',
       key: 'transfer_enable',
       width: 84,
-      align: 'right',
       render: (_, user) => (
         <span className="v2-num-cell">
           {(Number(user.transfer_enable || 0) / 1073741824).toFixed(2)}
@@ -705,7 +725,6 @@ export default function UsersPage() {
       title: '设备数',
       key: 'device',
       width: 76,
-      align: 'right',
       render: (_, user) => {
         const deviceText = (
           <span className="v2-num-cell" style={{ color: 'var(--v2-text-secondary)', fontSize: 12 }}>
@@ -729,7 +748,6 @@ export default function UsersPage() {
       title: '余额',
       key: 'balance',
       width: 104,
-      align: 'right',
       render: (_, user) => (
         <div>
           <span className="v2-num-cell">{formatMoney(user.balance)}</span>
@@ -790,6 +808,25 @@ export default function UsersPage() {
     },
   ]
 
+  const handlePageChange = (nextPage: number, nextSize: number) => {
+    const targetPage = nextSize !== pageSize ? 1 : nextPage
+    setPage(targetPage)
+    setPageSize(nextSize)
+    if (nextSize !== pageSize) {
+      try {
+        localStorage.setItem('user_manage_page_size', String(nextSize))
+      } catch {
+        // 忽略存储异常
+      }
+    }
+    patchQuery({ page: targetPage === 1 ? null : targetPage, page_size: nextSize === 10 ? null : nextSize })
+    void load({
+      keepPage: true,
+      nextPage: targetPage,
+      nextPageSize: nextSize,
+    })
+  }
+
   const bulkMenu: MenuProps['items'] = [
     { key: 'export', icon: <ExportOutlined />, label: '导出CSV' },
     { key: 'mail', icon: <MailOutlined />, label: '发送邮件' },
@@ -824,15 +861,134 @@ export default function UsersPage() {
             新建用户
           </Button>
           <div className="v2-block-toolbar-right">
+            {isMobile ? null : (
+              <TableSettings
+                columns={USERS_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={refresh}>
               刷新
             </Button>
           </div>
         </div>
 
+        {isMobile ? (
+          <div className="v2-mobile-list">
+            {loading && !items.length ? (
+              <Skeleton active paragraph={{ rows: 6 }} />
+            ) : items.length ? (
+              items.map((user) => {
+                const lastOnline = Number(user.t || 0)
+                const online = lastOnline > 0 && Date.now() / 1000 - 600 <= lastOnline
+                const rawUsed =
+                  user.total_used !== undefined && user.total_used !== null
+                    ? Number(user.total_used)
+                    : Number(user.u || 0) + Number(user.d || 0)
+                const usedGb = (rawUsed / 1073741824).toFixed(2)
+                const transferBytes = Number(user.transfer_enable || 0)
+                const over = Number(usedGb) > transferBytes / 1073741824
+                const expiredAt = user.expired_at
+                const isExpired = expiredAt !== null && Number(expiredAt) < Date.now() / 1000
+                return (
+                  <div key={user.id} className="v2-mobile-card">
+                    <div className="v2-mobile-card-head">
+                      <span className={`v2-presence${online ? ' is-online' : ''}`} aria-hidden="true" />
+                      <span className="v2-mobile-card-title" title={user.email}>
+                        {user.email}
+                      </span>
+                      {Number(user.is_admin) === 1 ? (
+                        <StatusTag tone="info" dot={false} plain>管理员</StatusTag>
+                      ) : null}
+                      {Number(user.is_staff) === 1 ? (
+                        <StatusTag tone="neutral" dot={false} plain>员工</StatusTag>
+                      ) : null}
+                      <StatusTag tone={Number(user.banned) === 1 ? 'danger' : 'success'}>
+                        {Number(user.banned) === 1 ? '已封禁' : '正常'}
+                      </StatusTag>
+                    </div>
+                    <div className="v2-mobile-card-meta">
+                      <span>ID {user.id}</span>
+                      <span>{user.plan_id ? planMap.get(user.plan_id) || `#${user.plan_id}` : '无套餐'}</span>
+                      <span>
+                        {user.group_id
+                          ? groupMap.get(Number(user.group_id)) || `#${user.group_id}`
+                          : '未分组'}
+                      </span>
+                    </div>
+                    <div className="v2-mobile-card-grid">
+                      <div>
+                        <span>已用 / 流量</span>
+                        <strong className={over ? 'v2-text-danger' : undefined}>
+                          {usedGb} / {(transferBytes / 1073741824).toFixed(2)} GB
+                        </strong>
+                      </div>
+                      <div>
+                        <span>余额</span>
+                        <strong>{formatMoney(user.balance)}</strong>
+                      </div>
+                      <div>
+                        <span>到期时间</span>
+                        <strong className={isExpired ? 'v2-text-danger' : undefined}>
+                          {expiredAt === null
+                            ? '长期有效'
+                            : expiredAt
+                              ? formatDate(expiredAt, false)
+                              : '—'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>注册时间</span>
+                        <strong>{formatDate(user.created_at, false)}</strong>
+                      </div>
+                    </div>
+                    <div className="v2-mobile-card-foot">
+                      <span className="v2-mobile-card-sub">
+                        佣金 {formatMoney(user.commission_balance)}
+                      </span>
+                      <span className="v2-row-actions">
+                        <RowActions
+                          items={actionItems}
+                          onAction={(key) => handleAction(user, key)}
+                          label={`${user.email} 更多操作`}
+                        />
+                      </span>
+                    </div>
+                  </div>
+                )
+              })
+            ) : (
+              <TableEmpty
+                description="没有找到用户，尝试调整筛选条件或添加新用户"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
+                    新建用户
+                  </Button>
+                }
+              />
+            )}
+            <div className="v2-mobile-pagination">
+              <Pagination
+                size="small"
+                current={page}
+                pageSize={pageSize}
+                total={total}
+                showSizeChanger
+                showTotal={(value) => `共 ${value} 条`}
+                pageSizeOptions={[10, 20, 50, 100, 150]}
+                onChange={handlePageChange}
+              />
+            </div>
+          </div>
+        ) : (
         <Table<User>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={items}
           loading={loading}
           scroll={{ x: 1152 }}
@@ -859,26 +1015,10 @@ export default function UsersPage() {
             showSizeChanger: true,
             showTotal: (value) => `共 ${value} 条`,
             pageSizeOptions: [10, 20, 50, 100, 150],
-            onChange: (nextPage, nextSize) => {
-              const targetPage = nextSize !== pageSize ? 1 : nextPage
-              setPage(targetPage)
-              setPageSize(nextSize)
-              if (nextSize !== pageSize) {
-                try {
-                  localStorage.setItem('user_manage_page_size', String(nextSize))
-                } catch {
-                  // 忽略存储异常
-                }
-              }
-              patchQuery({ page: targetPage === 1 ? null : targetPage, page_size: nextSize === 10 ? null : nextSize })
-              void load({
-                keepPage: true,
-                nextPage: targetPage,
-                nextPageSize: nextSize,
-              })
-            },
+            onChange: handlePageChange,
           }}
         />
+        )}
       </div>
 
       {/* 新建用户 */}
@@ -972,14 +1112,16 @@ export default function UsersPage() {
         </Form>
       </Modal>
 
-      <UserEditDrawer
-        open={editOpen}
-        user={editUser}
-        onClose={() => setEditOpen(false)}
-        onSaved={() => load({ keepPage: true })}
-        plans={plans}
-        groups={groups}
-      />
+      <Suspense fallback={null}>
+        <UserEditDrawer
+          open={editOpen}
+          user={editUser}
+          onClose={() => setEditOpen(false)}
+          onSaved={() => load({ keepPage: true })}
+          plans={plans}
+          groups={groups}
+        />
+      </Suspense>
 
       {/* 流量记录 */}
       <Modal

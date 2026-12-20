@@ -81,6 +81,19 @@ export function formatDate(value: number | string | null | undefined, withTime =
   return parsed.format(withTime ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD')
 }
 
+/** 毫秒时间戳格式化为 HH:mm:ss，用于轮询“上次更新”提示 */
+export function formatClock(value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleTimeString('zh-CN', {
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
 export function formatDateInput(value: number | null | undefined): string {
   if (!value) return ''
   const date = new Date(value * 1000)

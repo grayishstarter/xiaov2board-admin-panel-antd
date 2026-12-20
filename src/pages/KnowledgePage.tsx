@@ -51,6 +51,8 @@ import { usePendingIds } from '@/hooks/usePendingIds'
 import RowActions from '@/components/RowActions'
 import TableEmpty from '@/components/TableEmpty'
 import type { KnowledgeSummary } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 const LANGUAGE_OPTIONS = [
   { label: '简体中文', value: 'zh-CN' },
@@ -68,7 +70,17 @@ interface KnowledgeForm {
   body: string
 }
 
+const KNOWLEDGE_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'sort', label: '排序' },
+  { key: 'id', label: 'ID' },
+  { key: 'show', label: '显示' },
+  { key: 'title', label: '标题' },
+  { key: 'category', label: '分类' },
+  { key: 'updated_at', label: '更新时间' },
+]
+
 export default function KnowledgePage() {
+  const tablePrefs = useTablePrefs('knowledge', KNOWLEDGE_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
   const [form] = Form.useForm<KnowledgeForm>()
   const bodyValue = Form.useWatch('body', form) || ''
@@ -395,14 +407,23 @@ export default function KnowledgePage() {
               新增文章
             </Button>
             <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={KNOWLEDGE_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
               <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void refresh()}>
                 刷新
               </Button>
             </div>
           </div>
           <Table<KnowledgeSummary>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
             rowKey="id"
-            columns={columns}
+            columns={tablePrefs.filterColumns(columns)}
             dataSource={articles}
             loading={loading}
             scroll={{ x: 900 }}

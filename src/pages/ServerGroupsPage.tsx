@@ -22,8 +22,18 @@ import TableEmpty from '@/components/TableEmpty'
 import { dropGroup, fetchGroups, saveGroup } from '@/api/nodes'
 import { errorMessage } from '@/lib/http'
 import type { ServerGroup } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+
+const SERVER_GROUPS_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: '组 ID' },
+  { key: 'name', label: '组名称' },
+  { key: 'user_count', label: '用户数量' },
+  { key: 'server_count', label: '节点数量' },
+]
 
 export default function ServerGroupsPage() {
+  const tablePrefs = useTablePrefs('server-groups', SERVER_GROUPS_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
   const [form] = Form.useForm<{ name: string }>()
   const [groups, setGroups] = useState<ServerGroup[]>([])
@@ -163,6 +173,14 @@ export default function ServerGroupsPage() {
             添加权限组
           </Button>
           <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={SERVER_GROUPS_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
               刷新
             </Button>
@@ -170,8 +188,9 @@ export default function ServerGroupsPage() {
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         <Table<ServerGroup>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={groups}
           loading={loading}
           pagination={false}

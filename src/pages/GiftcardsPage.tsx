@@ -35,6 +35,8 @@ import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
 import { formatDate, formatMoney } from '@/lib/format'
 import type { Giftcard, Plan } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 const TYPE_LABELS: Record<number, string> = {
   1: '余额',
@@ -299,7 +301,19 @@ function GiftcardModal({ open, giftcard, plans, saving, onCancel, onSubmit }: Gi
   )
 }
 
+const GIFTCARDS_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: '#' },
+  { key: 'name', label: '名称' },
+  { key: 'type', label: '类型' },
+  { key: 'value', label: '数值' },
+  { key: 'plan', label: '套餐' },
+  { key: 'code', label: '卡密' },
+  { key: 'limit', label: '剩余次数' },
+  { key: 'validity', label: '有效期' },
+]
+
 export default function GiftcardsPage() {
+  const tablePrefs = useTablePrefs('giftcards', GIFTCARDS_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
   const [cards, setCards] = useState<Giftcard[]>([])
   const [total, setTotal] = useState(0)
@@ -430,7 +444,6 @@ export default function GiftcardsPage() {
       title: '数值',
       key: 'value',
       width: 118,
-      align: 'right',
       render: (_, card) => <span className="v2-num-cell">{valueText(card)}</span>,
     },
     {
@@ -531,6 +544,14 @@ export default function GiftcardsPage() {
             添加礼品卡
           </Button>
           <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={GIFTCARDS_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
               刷新
             </Button>
@@ -538,8 +559,9 @@ export default function GiftcardsPage() {
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         <Table<Giftcard>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={cards}
           loading={loading}
           scroll={{ x: 1132 }}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
   App as AntdApp,
@@ -7,6 +7,7 @@ import {
   Flex,
   Grid,
   Input,
+  Pagination,
   Segmented,
   Select,
   Skeleton,
@@ -15,6 +16,7 @@ import {
   type TableColumnsType,
 } from 'antd'
 import {
+  ArrowDownOutlined,
   LineChartOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -23,15 +25,19 @@ import {
 } from '@ant-design/icons'
 import { closeTicket, fetchTicketDetail, fetchTickets, replyTicket } from '@/api/tickets'
 import { fetchUserDetail } from '@/api/users'
-import UserTrafficModal from '@/components/users/UserTrafficModal'
-import UserEditDrawer from '@/components/users/UserEditDrawer'
 import TicketMessageContent from '@/components/tickets/TicketMessageContent'
 import StatusTag, { type StatusTone } from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import { usePolling } from '@/hooks/usePolling'
 import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
 import { errorMessage } from '@/lib/http'
-import { formatDate } from '@/lib/format'
+import { formatClock, formatDate } from '@/lib/format'
 import type { Ticket, TicketDetail, User } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+
+const UserTrafficModal = lazy(() => import('@/components/users/UserTrafficModal'))
+const UserEditDrawer = lazy(() => import('@/components/users/UserEditDrawer'))
 
 const DETAIL_POLL_INTERVAL_MS = 10_000
 
@@ -68,7 +74,17 @@ function isSameTicketDetail(prev: TicketDetail, next: TicketDetail): boolean {
   return true
 }
 
+const TICKETS_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: '#' },
+  { key: 'subject', label: '主题' },
+  { key: 'level', label: '级别' },
+  { key: 'reply_status', label: '工单状态' },
+  { key: 'created_at', label: '创建时间' },
+  { key: 'updated_at', label: '最后回复' },
+]
+
 export default function TicketsPage() {
+  const tablePrefs = useTablePrefs('tickets', TICKETS_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
   const screens = Grid.useBreakpoint()
   const isDesktop = screens.md ?? window.innerWidth >= 768
@@ -104,11 +120,13 @@ export default function TicketsPage() {
   const [userInfo, setUserInfo] = useState<User | null>(null)
   const [replyText, setReplyText] = useState('')
   const [replying, setReplying] = useState(false)
+  const [hasNewMessage, setHasNewMessage] = useState(false)
   const [trafficOpen, setTrafficOpen] = useState(false)
   const [viewportBox, setViewportBox] = useState<{ height: number; top: number } | null>(null)
   const messagesRef = useRef<HTMLDivElement | null>(null)
   const shouldStickBottomRef = useRef(true)
   const lastScrolledTicketRef = useRef<number | null>(null)
+  const lastMessageIdRef = useRef<number | null>(null)
   const emailTimer = useRef<number | null>(null)
   const requestSeq = useRef(0)
   const detailSeq = useRef(0)
@@ -239,13 +257,15 @@ export default function TicketsPage() {
     activeIdRef.current = ticket.id
     shouldStickBottomRef.current = true
     lastScrolledTicketRef.current = null
+    lastMessageIdRef.current = null
     setActiveId(ticket.id)
     setDetailOpen(true)
     setUserEditOpen(false)
+    setHasNewMessage(false)
     setDetail(null)
     setUserInfo(null)
     setReplyText('')
-    void loadDetail(ticket.id)
+    void loadDetail(ticket.id).catch(() => undefined)
     void fetchUserDetail(ticket.user_id)
       .then((info) => {
         if (activeIdRef.current === ticket.id) setUserInfo(info)
@@ -279,15 +299,21 @@ export default function TicketsPage() {
     if (activeIdRef.current === ticketDetail.id) await loadDetail(ticketDetail.id)
   }
 
-  // 打开详情时每 10 秒刷新一次
-  useEffect(() => {
-    if (!detailOpen || !activeId) return
-    const timer = window.setInterval(() => {
-      if (document.hidden || detailLoadingRef.current) return
-      void loadDetail(activeId)
-    }, DETAIL_POLL_INTERVAL_MS)
-    return () => window.clearInterval(timer)
-  }, [detailOpen, activeId, loadDetail])
+  // 打开详情时轮询刷新：页面可见时运行，窗口聚焦/网络恢复时立即拉取，失败自动退避
+  const detailPoll = usePolling(
+    () => loadDetail(activeId as number),
+    DETAIL_POLL_INTERVAL_MS,
+    { enabled: detailOpen && activeId !== null, immediate: false },
+  )
+
+  const scrollToLatest = useCallback(() => {
+    const el = messagesRef.current
+    if (!el) return
+    shouldStickBottomRef.current = true
+    lastMessageIdRef.current = detail?.message?.[detail.message.length - 1]?.id ?? lastMessageIdRef.current
+    setHasNewMessage(false)
+    el.scrollTop = el.scrollHeight
+  }, [detail])
 
   // 新消息到达时，仅在首次打开、自己发送回复或用户本就停留在底部时跟随滚动
   const messageCount = detail?.message?.length ?? 0
@@ -298,18 +324,26 @@ export default function TicketsPage() {
     if (activeId !== null && lastScrolledTicketRef.current !== activeId) {
       lastScrolledTicketRef.current = activeId
       shouldStickBottomRef.current = true
+      lastMessageIdRef.current = lastMessageId ?? null
+      setHasNewMessage(false)
       el.scrollTop = el.scrollHeight
       return
     }
     if (shouldStickBottomRef.current) {
       el.scrollTop = el.scrollHeight
+      setHasNewMessage(false)
+    } else if (lastMessageIdRef.current !== null && lastMessageId !== lastMessageIdRef.current) {
+      setHasNewMessage(true)
     }
+    lastMessageIdRef.current = lastMessageId ?? null
   }, [activeId, messageCount, lastMessageId])
 
   const handleMessagesScroll = () => {
     const el = messagesRef.current
     if (!el) return
-    shouldStickBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 80
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 80
+    shouldStickBottomRef.current = atBottom
+    if (atBottom) setHasNewMessage(false)
   }
 
   // 移动端/触屏打开详情时锁定背景滚动，并按可视视口（虚拟键盘）调整抽屉高度
@@ -373,6 +407,17 @@ export default function TicketsPage() {
         await load()
       },
     })
+  }
+
+  const handlePageChange = (nextPage: number, nextSize: number) => {
+    const targetPage = nextSize !== pageSize ? 1 : nextPage
+    setPage(targetPage)
+    setPageSize(nextSize)
+    patchQuery({
+      page: targetPage === 1 ? null : targetPage,
+      page_size: nextSize === 10 ? null : nextSize,
+    })
+    void load({ nextPage: targetPage, nextPageSize: nextSize })
   }
 
   const columns: TableColumnsType<Ticket> = [
@@ -497,6 +542,16 @@ export default function TicketsPage() {
             ]}
           />
           <div className="v2-block-toolbar-right">
+            {isDesktop ? (
+              <TableSettings
+                columns={TICKETS_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            ) : null}
             {Number(statusTab) !== 1 ? (
               <Select
                 value={replyFilter}
@@ -512,21 +567,110 @@ export default function TicketsPage() {
             ) : null}
             <Input
               allowClear
+              className="v2-ticket-search"
               prefix={<SearchOutlined />}
               placeholder="输入邮箱搜索"
               aria-label="搜索用户邮箱"
               value={emailSearch}
               onChange={(event) => onEmailChange(event.target.value)}
-              style={{ width: 200 }}
             />
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
               刷新
             </Button>
           </div>
         </div>
+        {!isDesktop ? (
+          <div className="v2-mobile-list">
+            {loading && !tickets.length ? (
+              <Skeleton active paragraph={{ rows: 5 }} />
+            ) : tickets.length ? (
+              tickets.map((ticket) => {
+                const level = levelInfo(ticket.level)
+                return (
+                  <div key={ticket.id} className="v2-mobile-card">
+                    <div className="v2-mobile-card-head">
+                      <button
+                        type="button"
+                        className="v2-subject-link v2-mobile-card-title"
+                        onClick={() => void openDetail(ticket)}
+                      >
+                        {ticket.subject}
+                      </button>
+                    </div>
+                    <div className="v2-mobile-card-meta">
+                      <span className="v2-id-text">#{ticket.id}</span>
+                      <StatusTag tone={level.tone} dot={false}>
+                        {level.label}
+                      </StatusTag>
+                      {Number(ticket.status) === 1 ? (
+                        <StatusTag tone="neutral">已关闭</StatusTag>
+                      ) : (
+                        <StatusTag tone={Number(ticket.reply_status) === 1 ? 'success' : 'warning'}>
+                          {Number(ticket.reply_status) === 1 ? '已回复' : '待回复'}
+                        </StatusTag>
+                      )}
+                    </div>
+                    <div className="v2-mobile-card-grid">
+                      <div>
+                        <span>创建时间</span>
+                        <strong>{formatDate(ticket.created_at)}</strong>
+                      </div>
+                      <div>
+                        <span>最后回复</span>
+                        <strong>{formatDate(ticket.updated_at)}</strong>
+                      </div>
+                    </div>
+                    <div className="v2-mobile-card-foot">
+                      <span />
+                      <span className="v2-row-actions">
+                        <Button
+                          type="link"
+                          size="small"
+                          style={{ padding: 0, height: 'auto', fontSize: 13 }}
+                          onClick={() => void openDetail(ticket)}
+                        >
+                          查看
+                        </Button>
+                        {Number(ticket.status) !== 1 ? (
+                          <>
+                            <span className="v2-action-sep" aria-hidden="true" />
+                            <Button
+                              type="link"
+                              size="small"
+                              danger
+                              style={{ padding: 0, height: 'auto', fontSize: 13 }}
+                              onClick={() => askClose(ticket)}
+                            >
+                              关闭
+                            </Button>
+                          </>
+                        ) : null}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })
+            ) : (
+              <TableEmpty description="没有符合条件的工单，切换状态或回复状态筛选查看其他工单" />
+            )}
+            <div className="v2-mobile-pagination">
+              <Pagination
+                size="small"
+                current={page}
+                pageSize={pageSize}
+                total={total}
+                showSizeChanger
+                showTotal={(value) => `共 ${value} 条`}
+                pageSizeOptions={[10, 20, 50, 100, 150]}
+                onChange={handlePageChange}
+              />
+            </div>
+          </div>
+        ) : (
         <Table<Ticket>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={tickets}
           loading={loading}
           scroll={{ x: 972 }}
@@ -543,15 +687,10 @@ export default function TicketsPage() {
             size: 'small',
             showSizeChanger: true,
             showTotal: (value) => `共 ${value} 条`,
-            onChange: (nextPage, nextSize) => {
-              const targetPage = nextSize !== pageSize ? 1 : nextPage
-              setPage(targetPage)
-              setPageSize(nextSize)
-              patchQuery({ page: targetPage === 1 ? null : targetPage, page_size: nextSize === 10 ? null : nextSize })
-              void load({ nextPage: targetPage, nextPageSize: nextSize })
-            },
+            onChange: handlePageChange,
           }}
         />
+        )}
       </div>
 
       <Drawer
@@ -608,6 +747,15 @@ export default function TicketsPage() {
                 ·
               </span>
               <span>{formatDate(detail.created_at)}</span>
+              {detailPoll.failing || detailPoll.lastUpdatedAt ? (
+                <span
+                  className={`v2-ticket-meta-updated${detailPoll.failing ? ' v2-text-danger' : ''}`}
+                >
+                  {detailPoll.failing
+                    ? '自动刷新失败，稍后重试'
+                    : `更新于 ${formatClock(detailPoll.lastUpdatedAt)}`}
+                </span>
+              ) : null}
             </div>
             <div className="v2-ticket-userbar">
               <div className="v2-ticket-user">
@@ -641,18 +789,19 @@ export default function TicketsPage() {
           </>
         ) : null}
 
-        <div
-          ref={messagesRef}
-          onScroll={handleMessagesScroll}
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: 'auto',
-            overscrollBehavior: 'contain',
-            padding: 20,
-            background: 'var(--v2-fill-hover)',
-          }}
-        >
+        <div className="v2-ticket-messages-wrap">
+          <div
+            ref={messagesRef}
+            onScroll={handleMessagesScroll}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              overscrollBehavior: 'contain',
+              padding: 20,
+              background: 'var(--v2-fill-hover)',
+            }}
+          >
           {detailLoading && !messages.length ? (
             <Skeleton active paragraph={{ rows: 6 }} />
           ) : messages.length ? (
@@ -677,6 +826,12 @@ export default function TicketsPage() {
               该工单还没有消息
             </Typography.Text>
           )}
+          </div>
+          {hasNewMessage ? (
+            <button type="button" className="v2-ticket-newmsg" onClick={scrollToLatest}>
+              <ArrowDownOutlined /> 有新消息
+            </button>
+          ) : null}
         </div>
 
         <div
@@ -714,18 +869,20 @@ export default function TicketsPage() {
         </div>
       </Drawer>
 
-      <UserTrafficModal
-        open={trafficOpen}
-        user={detail ? { id: detail.user_id, email: userInfo?.email } : null}
-        onClose={() => setTrafficOpen(false)}
-      />
+      <Suspense fallback={null}>
+        <UserTrafficModal
+          open={trafficOpen}
+          user={detail ? { id: detail.user_id, email: userInfo?.email } : null}
+          onClose={() => setTrafficOpen(false)}
+        />
 
-      <UserEditDrawer
-        open={userEditOpen}
-        user={userInfo}
-        onClose={() => setUserEditOpen(false)}
-        onSaved={detail ? () => refreshTicketUserInfo(detail) : undefined}
-      />
+        <UserEditDrawer
+          open={userEditOpen}
+          user={userInfo}
+          onClose={() => setUserEditOpen(false)}
+          onSaved={detail ? () => refreshTicketUserInfo(detail) : undefined}
+        />
+      </Suspense>
     </div>
   )
 }

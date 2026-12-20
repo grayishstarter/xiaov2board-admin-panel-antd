@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Button, Skeleton, Table, Typography } from 'antd'
 import { CheckCircleFilled, CloseCircleFilled, ReloadOutlined } from '@ant-design/icons'
 import { fetchQueueSystemStatus, fetchQueueStats, fetchQueueWorkload } from '@/api/queue'
 import TableEmpty from '@/components/TableEmpty'
+import { usePolling } from '@/hooks/usePolling'
 import { errorMessage } from '@/lib/http'
-import { formatDate } from '@/lib/format'
+import { formatClock, formatDate } from '@/lib/format'
 import type { QueueStats, QueueWorkloadItem, SystemStatus } from '@/types/api'
 
 const QUEUE_NAMES: Record<string, string> = {
@@ -22,11 +23,8 @@ export default function QueuePage() {
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const loadingRef = useRef(false)
 
   const load = useCallback(async () => {
-    if (loadingRef.current) return
-    loadingRef.current = true
     setLoading(true)
     setError('')
     try {
@@ -40,22 +38,19 @@ export default function QueuePage() {
       if (workloadResult.status === 'fulfilled') setWorkload(workloadResult.value ?? [])
       if (statusResult.status === 'fulfilled') setSystemStatus(statusResult.value)
       if (statsResult.status === 'rejected') {
-        setError(errorMessage(statsResult.reason) || '队列数据加载失败')
+        const message = errorMessage(statsResult.reason) || '队列数据加载失败'
+        setError(message)
+        throw new Error(message)
       }
     } finally {
-      loadingRef.current = false
       setLoading(false)
     }
   }, [])
 
-  useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => {
-      if (document.hidden || loadingRef.current) return
-      void load()
-    }, 30_000)
-    return () => window.clearInterval(timer)
-  }, [load])
+  const { lastUpdatedAt, failing, refresh } = usePolling(load, 30_000, {
+    enabled: true,
+    immediate: true,
+  })
 
   const queues = workload.filter((item) => item.name !== 'default')
   const running = Boolean(stats?.status)
@@ -63,6 +58,11 @@ export default function QueuePage() {
   return (
     <div>
       {error ? <div className="v2-alert v2-alert-danger">{error}</div> : null}
+      {failing ? (
+        <div className="v2-alert v2-alert-warning" role="status">
+          自动刷新失败，将在稍后自动重试；也可点击右上角刷新。
+        </div>
+      ) : null}
 
       {loading && !stats ? (
         <div className="v2-block">
@@ -79,7 +79,7 @@ export default function QueuePage() {
                 size="small"
                 icon={<ReloadOutlined spin={loading} />}
                 disabled={loading}
-                onClick={() => void load()}
+                onClick={refresh}
               >
                 刷新
               </Button>
@@ -144,19 +144,16 @@ export default function QueuePage() {
                     title: '作业量（进程）',
                     dataIndex: 'processes',
                     width: 180,
-                    align: 'right',
                   },
                   {
                     title: '任务量（待处理）',
                     dataIndex: 'length',
                     width: 180,
-                    align: 'right',
                   },
                   {
                     title: '占用时间',
                     dataIndex: 'wait',
                     width: 160,
-                    align: 'right',
                     render: (value: number | string) => `${value}s`,
                   },
                 ]}
@@ -172,6 +169,10 @@ export default function QueuePage() {
                     : '—'}
                 </span>
                 <span>每 30 秒自动刷新</span>
+                <span>上次更新 {formatClock(lastUpdatedAt)}</span>
+                {failing ? (
+                  <span className="v2-text-danger">自动刷新失败，稍后重试</span>
+                ) : null}
               </div>
             </div>
           </div>

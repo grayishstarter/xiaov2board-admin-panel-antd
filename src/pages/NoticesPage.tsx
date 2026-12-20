@@ -21,6 +21,8 @@ import { errorMessage } from '@/lib/http'
 import { formatDate } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import type { Notice } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 interface NoticeFormValues {
   title: string
@@ -29,7 +31,16 @@ interface NoticeFormValues {
   img_url?: string
 }
 
+const NOTICES_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: '#' },
+  { key: 'show', label: '显示' },
+  { key: 'title', label: '标题' },
+  { key: 'tags', label: '标签' },
+  { key: 'created_at', label: '创建时间' },
+]
+
 export default function NoticesPage() {
+  const tablePrefs = useTablePrefs('notices', NOTICES_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
   const [form] = Form.useForm<NoticeFormValues>()
   const [notices, setNotices] = useState<Notice[]>([])
@@ -206,6 +217,14 @@ export default function NoticesPage() {
             添加公告
           </Button>
           <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={NOTICES_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
               刷新
             </Button>
@@ -213,8 +232,9 @@ export default function NoticesPage() {
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         <Table<Notice>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={notices}
           loading={loading}
           pagination={false}

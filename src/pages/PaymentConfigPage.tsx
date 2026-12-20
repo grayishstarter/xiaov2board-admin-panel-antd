@@ -17,6 +17,8 @@ import {
   type TableColumnsType,
 } from 'antd'
 import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
   CheckOutlined,
   CopyOutlined,
   DeleteOutlined,
@@ -43,6 +45,8 @@ import { formatMoney } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import type { Payment, PaymentFormField } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 interface PaymentFormState {
   name: string
@@ -72,7 +76,17 @@ function isEditablePaymentField(field: PaymentFormField): boolean {
   return !field.type || ['input', 'text', 'string'].includes(String(field.type))
 }
 
+const PAYMENT_CONFIG_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: 'ID' },
+  { key: 'name', label: '名称' },
+  { key: 'payment', label: '网关' },
+  { key: 'fee', label: '手续费' },
+  { key: 'notify_url', label: '通知地址' },
+  { key: 'enable', label: '状态' },
+]
+
 export default function PaymentConfigPage() {
+  const tablePrefs = useTablePrefs('payment-config', PAYMENT_CONFIG_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
 
   const [payments, setPayments] = useState<Payment[]>([])
@@ -282,13 +296,26 @@ export default function PaymentConfigPage() {
   }
 
   const reorder = async (ids: number[]) => {
+    if (isPending('sort')) return
+    setPending('sort', true)
     try {
       await sortPayments(ids)
       message.success('排序已更新')
       await loadPayments()
     } catch (err) {
       message.error(errorMessage(err) || '排序失败')
+    } finally {
+      setPending('sort', false)
     }
+  }
+
+  const movePayment = (index: number, delta: number) => {
+    const target = index + delta
+    if (target < 0 || target >= payments.length) return
+    const ids = payments.map((item) => item.id)
+    const [moved] = ids.splice(index, 1)
+    ids.splice(target, 0, moved)
+    void reorder(ids)
   }
 
   const handleDrop = (target: number) => {
@@ -320,11 +347,37 @@ export default function PaymentConfigPage() {
     {
       title: 'ID',
       dataIndex: 'id',
-      width: 84,
-      render: (value: number) => (
-        <Flex align="center" gap={6}>
+      width: 116,
+      render: (value: number, _payment, index) => (
+        <Flex align="center" gap={2}>
           <HolderOutlined aria-hidden="true" style={{ color: 'var(--v2-text-tertiary)', cursor: 'grab' }} />
-          <span className="v2-id-text">{value}</span>
+          <Button
+            type="text"
+            size="small"
+            icon={<ArrowUpOutlined />}
+            aria-label="上移"
+            title="上移"
+            disabled={index === 0 || isPending('sort')}
+            onClick={(event) => {
+              event.stopPropagation()
+              movePayment(index, -1)
+            }}
+          />
+          <Button
+            type="text"
+            size="small"
+            icon={<ArrowDownOutlined />}
+            aria-label="下移"
+            title="下移"
+            disabled={index === payments.length - 1 || isPending('sort')}
+            onClick={(event) => {
+              event.stopPropagation()
+              movePayment(index, 1)
+            }}
+          />
+          <span className="v2-id-text" style={{ marginLeft: 4 }}>
+            {value}
+          </span>
         </Flex>
       ),
     },
@@ -343,7 +396,6 @@ export default function PaymentConfigPage() {
       title: '手续费',
       key: 'fee',
       width: 132,
-      align: 'right',
       render: (_, payment) => (
         <div>
           <span className="v2-num-cell">{formatMoney(payment.handling_fee_fixed)}</span>
@@ -432,14 +484,23 @@ export default function PaymentConfigPage() {
             添加支付方式
           </Button>
           <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={PAYMENT_CONFIG_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void loadPayments()}>
               刷新
             </Button>
           </div>
         </div>
         <Table<Payment>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={payments}
           loading={loading}
           pagination={false}

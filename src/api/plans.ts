@@ -1,22 +1,33 @@
 import { adminGet, adminPost } from '@/lib/http'
+import { cachedRequest, invalidateCache } from '@/lib/cache'
 import type { Plan } from '@/types/api'
 
+const PLANS_CACHE_KEY = 'plans'
+
 export function fetchPlans() {
-  return adminGet<Plan[]>('/plan/fetch')
+  return cachedRequest(PLANS_CACHE_KEY, () => adminGet<Plan[]>('/plan/fetch'))
 }
 
-export function savePlan(payload: Record<string, unknown>) {
-  return adminPost<boolean>('/plan/save', payload)
+export async function savePlan(payload: Record<string, unknown>) {
+  const result = await adminPost<boolean>('/plan/save', payload)
+  invalidateCache(PLANS_CACHE_KEY)
+  return result
 }
 
-export function updatePlan(payload: { id: number; show?: number; renew?: number }) {
-  return adminPost<boolean>('/plan/update', payload)
+export async function updatePlan(payload: { id: number; show?: number; renew?: number }) {
+  const result = await adminPost<boolean>('/plan/update', payload)
+  invalidateCache(PLANS_CACHE_KEY)
+  return result
 }
 
-export function dropPlan(id: number) {
-  return adminPost<boolean>('/plan/drop', { id })
+export async function dropPlan(id: number) {
+  const result = await adminPost<boolean>('/plan/drop', { id })
+  invalidateCache(PLANS_CACHE_KEY)
+  return result
 }
 
-export function sortPlans(planIds: number[]) {
-  return adminPost<boolean>('/plan/sort', { plan_ids: planIds })
+export async function sortPlans(planIds: number[]) {
+  const result = await adminPost<boolean>('/plan/sort', { plan_ids: planIds })
+  invalidateCache(PLANS_CACHE_KEY)
+  return result
 }

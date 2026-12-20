@@ -12,6 +12,7 @@ import zhCN from 'antd/locale/zh_CN'
 import { AuthProvider, useAuth } from '@/auth/AuthContext'
 import { ThemeProvider, useThemeMode } from '@/theme/ThemeContext'
 import { getAntdTheme } from '@/theme/palette'
+import AppErrorBoundary from '@/components/AppErrorBoundary'
 import AppLayout from '@/layout/AppLayout'
 import LoginPage from '@/pages/LoginPage'
 import NotFoundPage from '@/pages/NotFoundPage'
@@ -50,7 +51,11 @@ function RouteLoadingSkeleton() {
 }
 
 function lazyPage(node: ReactNode) {
-  return <Suspense fallback={<RouteLoadingSkeleton />}>{node}</Suspense>
+  return (
+    <AppErrorBoundary>
+      <Suspense fallback={<RouteLoadingSkeleton />}>{node}</Suspense>
+    </AppErrorBoundary>
+  )
 }
 
 function ProtectedRoute() {

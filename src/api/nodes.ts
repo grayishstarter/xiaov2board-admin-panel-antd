@@ -1,32 +1,44 @@
 import { adminGet, adminPost } from '@/lib/http'
+import { cachedRequest, invalidateCache } from '@/lib/cache'
 import type { ServerGroup, ServerNode, ServerProtocol, ServerRoute } from '@/types/api'
+
+const GROUPS_CACHE_KEY = 'server-groups'
+const ROUTES_CACHE_KEY = 'server-routes'
 
 export function fetchNodes() {
   return adminGet<ServerNode[]>('/server/manage/getNodes')
 }
 
 export function fetchGroups() {
-  return adminGet<ServerGroup[]>('/server/group/fetch')
+  return cachedRequest(GROUPS_CACHE_KEY, () => adminGet<ServerGroup[]>('/server/group/fetch'))
 }
 
 export function fetchRoutes() {
-  return adminGet<ServerRoute[]>('/server/route/fetch')
+  return cachedRequest(ROUTES_CACHE_KEY, () => adminGet<ServerRoute[]>('/server/route/fetch'))
 }
 
-export function saveGroup(payload: { id?: number; name: string }) {
-  return adminPost<boolean>('/server/group/save', payload)
+export async function saveGroup(payload: { id?: number; name: string }) {
+  const result = await adminPost<boolean>('/server/group/save', payload)
+  invalidateCache(GROUPS_CACHE_KEY)
+  return result
 }
 
-export function dropGroup(id: number) {
-  return adminPost<boolean>('/server/group/drop', { id })
+export async function dropGroup(id: number) {
+  const result = await adminPost<boolean>('/server/group/drop', { id })
+  invalidateCache(GROUPS_CACHE_KEY)
+  return result
 }
 
-export function saveRoute(payload: Record<string, unknown>) {
-  return adminPost<boolean>('/server/route/save', payload)
+export async function saveRoute(payload: Record<string, unknown>) {
+  const result = await adminPost<boolean>('/server/route/save', payload)
+  invalidateCache(ROUTES_CACHE_KEY)
+  return result
 }
 
-export function dropRoute(id: number) {
-  return adminPost<boolean>('/server/route/drop', { id })
+export async function dropRoute(id: number) {
+  const result = await adminPost<boolean>('/server/route/drop', { id })
+  invalidateCache(ROUTES_CACHE_KEY)
+  return result
 }
 
 /** getNodes 返回 v2ray，但保存接口是 vmess */

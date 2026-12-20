@@ -53,6 +53,8 @@ import {
 import { formatDate, formatMoney } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import type { FilterRule, Order, Plan } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 
 function orderTone(status: number): StatusTone {
@@ -139,7 +141,21 @@ function parseOrdersFilters(params: URLSearchParams): FilterRule[] {
   return list
 }
 
+const ORDERS_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: 'ID' },
+  { key: 'trade_no', label: '订单号' },
+  { key: 'type', label: '类型' },
+  { key: 'plan', label: '订阅计划' },
+  { key: 'period', label: '周期' },
+  { key: 'total_amount', label: '支付金额' },
+  { key: 'status', label: '订单状态' },
+  { key: 'commission_balance', label: '佣金金额' },
+  { key: 'commission_status', label: '佣金状态' },
+  { key: 'created_at', label: '创建时间' },
+]
+
 export default function OrdersPage() {
+  const tablePrefs = useTablePrefs('orders', ORDERS_COLUMN_OPTIONS)
   const navigate = useNavigate()
   const { message } = AntdApp.useApp()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -486,14 +502,12 @@ export default function OrdersPage() {
       title: '周期',
       key: 'period',
       width: 76,
-      align: 'center',
       render: (_, order) => orderPeriodText(order),
     },
     {
       title: '支付金额',
       key: 'total_amount',
       width: 102,
-      align: 'right',
       render: (_, order) => (
         <span className="v2-num-cell" style={{ fontWeight: 600 }}>
           {formatMoney(order.total_amount)}
@@ -563,7 +577,6 @@ export default function OrdersPage() {
       title: '佣金金额',
       key: 'commission_balance',
       width: 92,
-      align: 'right',
       render: (_, order) =>
         hasOrderCommission(order) ? (
           <span className="v2-num-cell">{formatMoney(order.commission_balance)}</span>
@@ -631,7 +644,6 @@ export default function OrdersPage() {
       title: '创建时间',
       key: 'created_at',
       width: 132,
-      align: 'right',
       render: (_, order) => (
         <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(order.created_at)}
@@ -651,6 +663,14 @@ export default function OrdersPage() {
             添加订单
           </Button>
           <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={ORDERS_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={refresh}>
               刷新
             </Button>
@@ -658,8 +678,9 @@ export default function OrdersPage() {
         </div>
 
         <Table<Order>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
-          columns={columns}
+          columns={tablePrefs.filterColumns(columns)}
           dataSource={items}
           loading={loading}
           scroll={{ x: 1134 }}
@@ -678,6 +699,15 @@ export default function OrdersPage() {
           onRow={(record) => ({
             onClick: () => openDetail(record),
             className: 'v2-row-clickable',
+            tabIndex: 0,
+            'aria-label': `查看订单 ${record.trade_no} 详情`,
+            onKeyDown: (event) => {
+              if (event.target !== event.currentTarget) return
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                openDetail(record)
+              }
+            },
           })}
           styles={{
             pagination: { root: { margin: '12px 0', padding: '0 16px' } },

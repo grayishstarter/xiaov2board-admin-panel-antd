@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import {
   App as AntdApp,
-  Badge,
   Button,
   Col,
   Divider,
@@ -66,6 +66,8 @@ import {
   type NodeFormState,
 } from '@/lib/node-form'
 import type { ServerGroup, ServerNode, ServerProtocol, ServerRoute } from '@/types/api'
+import TableSettings from '@/components/TableSettings'
+import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
 
 const NETWORK_OPTIONS = [
   { label: 'TCP', value: 'tcp' },
@@ -127,10 +129,10 @@ function nodeKey(node: ServerNode) {
   return `${node.type}-${node.id}`
 }
 
-const NODE_STATUS_BADGE: Record<number, 'error' | 'warning' | 'success'> = {
-  0: 'error',
-  1: 'warning',
-  2: 'success',
+const NODE_STATUS_META: Record<number, { label: string; className: string }> = {
+  0: { label: '未运行', className: 'is-offline' },
+  1: { label: '待推送 / 上报异常', className: 'is-warning' },
+  2: { label: '运行正常', className: 'is-online' },
 }
 
 interface NodeFormDrawerProps {
@@ -941,7 +943,18 @@ function NodeFormDrawer({
   )
 }
 
+const NODES_COLUMN_OPTIONS: TableColumnOption[] = [
+  { key: 'id', label: '节点ID' },
+  { key: 'show', label: '显隐' },
+  { key: 'name', label: '节点名称' },
+  { key: 'address', label: '地址' },
+  { key: 'online', label: '人数' },
+  { key: 'rate', label: '倍率' },
+  { key: 'group', label: '权限组' },
+]
+
 export default function NodesPage() {
+  const tablePrefs = useTablePrefs('nodes', NODES_COLUMN_OPTIONS)
   const { message, modal } = AntdApp.useApp()
 
   const [nodes, setNodes] = useState<ServerNode[]>([])
@@ -951,14 +964,26 @@ export default function NodesPage() {
   const [error, setError] = useState('')
   const { pendingIds, isPending, setPending } = usePendingIds<string>()
   const { copiedKey, markCopied } = useCopyFeedback<string>()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialParams = useRef<URLSearchParams | null>(null)
+  if (!initialParams.current) initialParams.current = new URLSearchParams(searchParams)
+  const initial = initialParams.current
+  const initialPageSize = Number(initial.get('page_size'))
+  const initialShow = initial.get('show')
+  const initialSortRaw = initial.get('online_sort')
 
-  const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState<string>('all')
-  const [showFilter, setShowFilter] = useState<'all' | '0' | '1'>('all')
-  const [groupFilter, setGroupFilter] = useState<string>('all')
-  const [onlineSort, setOnlineSort] = useState<'ascend' | 'descend' | null>(null)
-  const [page, setPage] = useState(1)
+  const [search, setSearch] = useState(initial.get('q') ?? '')
+  const [typeFilter, setTypeFilter] = useState<string>(initial.get('type') ?? 'all')
+  const [showFilter, setShowFilter] = useState<'all' | '0' | '1'>(
+    initialShow === '0' || initialShow === '1' ? initialShow : 'all',
+  )
+  const [groupFilter, setGroupFilter] = useState<string>(initial.get('group') ?? 'all')
+  const [onlineSort, setOnlineSort] = useState<'ascend' | 'descend' | null>(
+    initialSortRaw === 'ascend' || initialSortRaw === 'descend' ? initialSortRaw : null,
+  )
+  const [page, setPage] = useState(() => Math.max(1, Number(initial.get('page')) || 1))
   const [pageSize, setPageSize] = useState(() => {
+    if ([10, 50, 100, 500].includes(initialPageSize)) return initialPageSize
     try {
       const stored = Number(localStorage.getItem('server_manage_page_size'))
       if ([10, 50, 100, 500].includes(stored)) return stored
@@ -967,6 +992,23 @@ export default function NodesPage() {
     }
     return 10
   })
+
+  const patchQuery = useCallback(
+    (updates: Record<string, string | number | null | undefined>) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          for (const [key, value] of Object.entries(updates)) {
+            if (value === null || value === undefined || value === '') next.delete(key)
+            else next.set(key, String(value))
+          }
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
 
   const [formOpen, setFormOpen] = useState(false)
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
@@ -1019,9 +1061,26 @@ export default function NodesPage() {
     void load()
   }, [load])
 
+  const filtersInitializedRef = useRef(false)
   useEffect(() => {
+    if (!filtersInitializedRef.current) {
+      filtersInitializedRef.current = true
+      return
+    }
     setPage(1)
   }, [search, typeFilter, showFilter, groupFilter])
+
+  useEffect(() => {
+    patchQuery({
+      q: search.trim() || null,
+      type: typeFilter === 'all' ? null : typeFilter,
+      show: showFilter === 'all' ? null : showFilter,
+      group: groupFilter === 'all' ? null : groupFilter,
+      online_sort: onlineSort,
+      page: page === 1 ? null : page,
+      page_size: pageSize === 10 ? null : pageSize,
+    })
+  }, [search, typeFilter, showFilter, groupFilter, onlineSort, page, pageSize, patchQuery])
 
   useEffect(() => {
     if (!sorting || !sortDirty) return
@@ -1271,11 +1330,11 @@ export default function NodesPage() {
         <Tooltip
           title={
             <div>
-              <Badge status="error" /> 未运行
+              <span className="v2-node-status is-offline" /> 未运行
               <br />
-              <Badge status="warning" /> 无人使用或服务端上报异常
+              <span className="v2-node-status is-warning" /> 无人使用或服务端上报异常
               <br />
-              <Badge status="success" /> 运行正常
+              <span className="v2-node-status is-online" /> 运行正常
             </div>
           }
         >
@@ -1286,33 +1345,41 @@ export default function NodesPage() {
       ),
       key: 'name',
       width: 200,
-      render: (_, node) => (
-        <Flex align="center" gap={8}>
-          <Badge status={NODE_STATUS_BADGE[Number(node.available_status)] || 'default'} />
-          <Button
-            type="text"
-            size="small"
-            className="v2-node-name-btn"
-            title={node.name}
-            style={{
-              display: 'block',
-              height: 'auto',
-              maxWidth: 170,
-              padding: 0,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              fontWeight: 600,
-            }}
-            onClick={(event) => {
-              event.stopPropagation()
-              openEdit(node)
-            }}
-          >
-            {node.name}
-          </Button>
-        </Flex>
-      ),
+      render: (_, node) => {
+        const status = NODE_STATUS_META[Number(node.available_status)] || {
+          label: '状态未知',
+          className: '',
+        }
+        return (
+          <Flex align="center" gap={8}>
+            <Tooltip title={status.label}>
+              <span className={`v2-node-status ${status.className}`} aria-hidden="true" />
+            </Tooltip>
+            <Button
+              type="text"
+              size="small"
+              className="v2-node-name-btn"
+              title={node.name}
+              style={{
+                display: 'block',
+                height: 'auto',
+                maxWidth: 166,
+                padding: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                fontWeight: 600,
+              }}
+              onClick={(event) => {
+                event.stopPropagation()
+                openEdit(node)
+              }}
+            >
+              {node.name}
+            </Button>
+          </Flex>
+        )
+      },
     },
     {
       title: '地址',
@@ -1379,7 +1446,6 @@ export default function NodesPage() {
       ),
       dataIndex: 'rate',
       width: 84,
-      align: 'center',
       render: (value: number | string) => (
         <Tag style={{ minWidth: 56, marginInlineEnd: 0, textAlign: 'center' }}>{value} x</Tag>
       ),
@@ -1609,6 +1675,14 @@ export default function NodesPage() {
             />
             <Button onClick={resetFilters}>重置</Button>
             <div className="v2-block-toolbar-right">
+            <TableSettings
+              columns={NODES_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
               <Button icon={<HolderOutlined />} disabled={loading || !nodes.length} onClick={startSorting}>
                 编辑排序
               </Button>
@@ -1625,8 +1699,9 @@ export default function NodesPage() {
           </div>
 
           <Table<ServerNode>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
             rowKey={(node) => `${node.type}-${node.id}`}
-            columns={columns}
+            columns={tablePrefs.filterColumns(columns)}
             dataSource={pagedNodes}
             loading={loading}
             scroll={{ x: 1000 }}
