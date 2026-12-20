@@ -150,9 +150,13 @@ export default function ServerRoutesPage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropRoute(route.id)
-        message.success('路由规则已删除')
-        await load()
+        try {
+          await dropRoute(route.id)
+          message.success('路由规则已删除')
+          await load()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }

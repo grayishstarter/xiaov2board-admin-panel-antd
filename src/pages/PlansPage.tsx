@@ -307,9 +307,13 @@ export default function PlansPage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropPlan(plan.id)
-        message.success('套餐已删除')
-        await load()
+        try {
+          await dropPlan(plan.id)
+          message.success('套餐已删除')
+          await load()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }

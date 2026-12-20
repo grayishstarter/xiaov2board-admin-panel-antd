@@ -402,9 +402,13 @@ export default function GiftcardsPage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropGiftcard(card.id)
-        message.success('礼品卡已删除')
-        await load()
+        try {
+          await dropGiftcard(card.id)
+          message.success('礼品卡已删除')
+          await load()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }

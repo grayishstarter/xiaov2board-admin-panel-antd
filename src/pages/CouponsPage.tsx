@@ -409,9 +409,13 @@ export default function CouponsPage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropCoupon(coupon.id)
-        message.success('优惠券已删除')
-        await load()
+        try {
+          await dropCoupon(coupon.id)
+          message.success('优惠券已删除')
+          await load()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }

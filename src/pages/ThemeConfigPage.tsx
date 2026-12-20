@@ -104,9 +104,13 @@ export default function ThemeConfigPage() {
       okText: '确认激活',
       cancelText: '取消',
       onOk: async () => {
-        await saveSystemConfig({ frontend_theme: theme.dirname })
-        message.success(`已激活主题：${theme.name}`)
-        await load()
+        try {
+          await saveSystemConfig({ frontend_theme: theme.dirname })
+          message.success(`已激活主题：${theme.name}`)
+          await load()
+        } catch (err) {
+          message.error(errorMessage(err) || '激活失败')
+        }
       },
     })
   }

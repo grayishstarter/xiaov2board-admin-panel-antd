@@ -415,7 +415,13 @@ export default function UsersPage() {
       content,
       okText: '确认',
       cancelText: '取消',
-      onOk,
+      onOk: async () => {
+        try {
+          await onOk()
+        } catch (err) {
+          message.error(errorMessage(err) || '操作失败')
+        }
+      },
     })
   }
 

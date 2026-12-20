@@ -97,9 +97,13 @@ export default function ServerGroupsPage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropGroup(group.id)
-        message.success('权限组已删除')
-        await load()
+        try {
+          await dropGroup(group.id)
+          message.success('权限组已删除')
+          await load()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }

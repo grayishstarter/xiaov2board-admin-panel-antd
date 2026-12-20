@@ -287,9 +287,13 @@ export default function PaymentConfigPage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropPayment(payment.id)
-        message.success('支付方式已删除')
-        await loadPayments()
+        try {
+          await dropPayment(payment.id)
+          message.success('支付方式已删除')
+          await loadPayments()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }

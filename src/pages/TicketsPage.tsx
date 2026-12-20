@@ -403,10 +403,14 @@ export default function TicketsPage() {
       okText: '确认关闭',
       cancelText: '取消',
       onOk: async () => {
-        await closeTicket(ticket.id)
-        message.success('工单已关闭')
-        if (activeId === ticket.id) await loadDetail(ticket.id)
-        await load()
+        try {
+          await closeTicket(ticket.id)
+          message.success('工单已关闭')
+          if (activeId === ticket.id) await loadDetail(ticket.id)
+          await load()
+        } catch (err) {
+          message.error(errorMessage(err) || '关闭失败')
+        }
       },
     })
   }

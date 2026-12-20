@@ -212,9 +212,13 @@ export default function KnowledgePage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropKnowledge(article.id)
-        message.success('文章已删除')
-        await loadList()
+        try {
+          await dropKnowledge(article.id)
+          message.success('文章已删除')
+          await loadList()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }

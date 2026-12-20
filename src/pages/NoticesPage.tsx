@@ -130,9 +130,13 @@ export default function NoticesPage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropNotice(notice.id)
-        message.success('公告已删除')
-        await load()
+        try {
+          await dropNotice(notice.id)
+          message.success('公告已删除')
+          await load()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }

@@ -1158,9 +1158,13 @@ export default function NodesPage() {
       okButtonProps: { danger: true },
       cancelText: '取消',
       onOk: async () => {
-        await dropNode(node.type, node.id)
-        message.success('节点已删除')
-        await loadNodes()
+        try {
+          await dropNode(node.type, node.id)
+          message.success('节点已删除')
+          await loadNodes()
+        } catch (err) {
+          message.error(errorMessage(err) || '删除失败')
+        }
       },
     })
   }
