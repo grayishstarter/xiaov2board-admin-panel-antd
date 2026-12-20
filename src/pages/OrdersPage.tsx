@@ -25,7 +25,6 @@ import {
   LoadingOutlined,
   PlusOutlined,
   QuestionCircleOutlined,
-  ReloadOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
@@ -39,8 +38,10 @@ import {
 import { fetchUserDetail } from '@/api/users'
 import { fetchPlans } from '@/api/plans'
 import FilterDrawer, { type FilterKey } from '@/components/FilterDrawer'
+import RefreshButton from '@/components/RefreshButton'
 import StatusTag, { type StatusTone } from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { errorMessage } from '@/lib/http'
 import {
   ORDER_TYPE,
@@ -671,12 +672,13 @@ export default function OrdersPage() {
               onDensityChange={tablePrefs.setDensity}
               onReset={tablePrefs.reset}
             />
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={refresh}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={refresh} />
           </div>
         </div>
 
+        {loading && !items.length ? (
+          <TableSkeleton rows={6} />
+        ) : (
         <Table<Order>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
@@ -731,6 +733,7 @@ export default function OrdersPage() {
             },
           }}
         />
+        )}
       </div>
 
       <Modal

@@ -20,17 +20,16 @@ import {
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
-  DeleteOutlined,
   HolderOutlined,
-  EditOutlined,
   PlusOutlined,
-  ReloadOutlined,
   TeamOutlined,
 } from '@ant-design/icons'
 import { dropPlan, fetchPlans, savePlan, sortPlans, updatePlan } from '@/api/plans'
 import { fetchSiteConfig } from '@/api/dashboard'
 import { fetchGroups, saveGroup } from '@/api/nodes'
-import RowActions from '@/components/RowActions'
+import RefreshButton from '@/components/RefreshButton'
+import RowTextActions from '@/components/RowTextActions'
+import TableSkeleton from '@/components/TableSkeleton'
 import { errorMessage } from '@/lib/http'
 import { PLAN_PRICE_FIELDS } from '@/lib/constants'
 import { formatMoney, getCurrencySymbol, setCurrencySymbol } from '@/lib/format'
@@ -101,11 +100,16 @@ export default function PlansPage() {
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     setLoading(true)
     setError('')
     try {
-      setItems(await fetchPlans())
+      const [planList, groupList] = await Promise.all([
+        fetchPlans({ force }),
+        fetchGroups({ force }).catch(() => null),
+      ])
+      setItems(planList)
+      if (groupList) setGroups(groupList)
     } catch (err) {
       setError(errorMessage(err) || '套餐加载失败')
       setItems([])
@@ -116,7 +120,6 @@ export default function PlansPage() {
 
   useEffect(() => {
     void load()
-    void fetchGroups().then(setGroups).catch(() => setGroups([]))
     void fetchSiteConfig()
       .then((res) => {
         const symbol = res?.site?.currency_symbol
@@ -479,21 +482,19 @@ export default function PlansPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 68,
+      width: 116,
       align: 'right' as const,
       fixed: 'right' as const,
       render: (_, plan) => (
-        <RowActions
+        <RowTextActions
           items={[
-            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-            { type: 'divider' },
-            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+            { key: 'edit', label: '编辑' },
+            { key: 'delete', label: '删除', danger: true },
           ]}
           onAction={(key) => {
             if (key === 'edit') openEdit(plan)
             if (key === 'delete') askDelete(plan)
           }}
-          label={`${plan.name} 更多操作`}
         />
       ),
     },
@@ -517,11 +518,12 @@ export default function PlansPage() {
               onDensityChange={tablePrefs.setDensity}
               onReset={tablePrefs.reset}
             />
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={() => void load(true)} />
           </div>
         </div>
+        {loading && !items.length ? (
+          <TableSkeleton rows={6} />
+        ) : (
         <Table<Plan>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
@@ -545,6 +547,7 @@ export default function PlansPage() {
                 : undefined,
           })}
         />
+        )}
       </div>
 
       <Drawer

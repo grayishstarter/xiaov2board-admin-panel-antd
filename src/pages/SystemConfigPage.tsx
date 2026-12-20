@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { App as AntdApp, Button, Form, Skeleton, Tabs, Typography } from 'antd'
-import { ReloadOutlined, SaveOutlined } from '@ant-design/icons'
+import { SaveOutlined } from '@ant-design/icons'
 import {
   fetchEmailTemplates,
   fetchSystemConfig,
@@ -34,6 +34,8 @@ import {
   TelegramTab,
   AppTab,
 } from '@/components/settings/SystemConfigIntegrationTabs'
+import PanelBusy from '@/components/PanelBusy'
+import RefreshButton from '@/components/RefreshButton'
 import type { Plan, SystemConfig } from '@/types/api'
 
 export default function SystemConfigPage() {
@@ -267,9 +269,9 @@ export default function SystemConfigPage() {
                 {dirtyTabs.size ? `有 ${dirtyTabs.size} 个标签页存在未保存修改` : '修改后请点击保存'}
               </Typography.Text>
               <div className="v2-block-toolbar-right">
-                <Button icon={<ReloadOutlined spin={loading} />} disabled={loading || saving} onClick={reload}>
+                <RefreshButton loading={loading} disabled={saving} onClick={reload}>
                   重新加载
-                </Button>
+                </RefreshButton>
                 <Button
                   type="primary"
                   icon={<SaveOutlined />}
@@ -281,25 +283,27 @@ export default function SystemConfigPage() {
                 </Button>
               </div>
             </div>
-            <Tabs
-              activeKey={tab}
-              onChange={(key) => {
-                const next = key as TabKey
-                setTab(next)
-                setSearchParams(
-                  (prev) => {
-                    const params = new URLSearchParams(prev)
-                    if (next === 'site') params.delete('tab')
-                    else params.set('tab', next)
-                    return params
-                  },
-                  { replace: true },
-                )
-              }}
-              items={tabs}
-              destroyOnHidden={false}
-              tabBarStyle={{ margin: 0, padding: '0 16px' }}
-            />
+            <PanelBusy busy={loading} tip="正在重新加载配置…">
+              <Tabs
+                activeKey={tab}
+                onChange={(key) => {
+                  const next = key as TabKey
+                  setTab(next)
+                  setSearchParams(
+                    (prev) => {
+                      const params = new URLSearchParams(prev)
+                      if (next === 'site') params.delete('tab')
+                      else params.set('tab', next)
+                      return params
+                    },
+                    { replace: true },
+                  )
+                }}
+                items={tabs}
+                destroyOnHidden={false}
+                tabBarStyle={{ margin: 0, padding: '0 16px' }}
+              />
+            </PanelBusy>
           </div>
         </Form>
       )}

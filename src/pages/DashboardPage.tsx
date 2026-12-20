@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
   Alert,
-  Button,
   Card,
   Col,
   Empty,
@@ -25,7 +24,6 @@ import {
   EyeOutlined,
   FileTextOutlined,
   FundOutlined,
-  ReloadOutlined,
   TeamOutlined,
   UnorderedListOutlined,
   UserAddOutlined,
@@ -56,6 +54,7 @@ import {
   getCurrencySymbol,
   setCurrencySymbol,
 } from '@/lib/format'
+import RefreshButton from '@/components/RefreshButton'
 import StatusTag, { type StatusTone } from '@/components/StatusTag'
 import type {
   DashboardOverview,
@@ -869,9 +868,9 @@ export default function DashboardPage() {
         </>
       ) : (
         <Empty description="暂无概览数据，请检查后台路径配置、管理员权限或稍后重试。">
-          <Button icon={<ReloadOutlined />} onClick={() => void fetchAll()}>
+          <RefreshButton loading={loading} onClick={() => void fetchAll()}>
             重新加载
-          </Button>
+          </RefreshButton>
         </Empty>
       )}
     </div>

@@ -59,9 +59,11 @@ import { assignOrder } from '@/api/orders'
 import { errorMessage, saveBlob } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
 import FilterDrawer, { type FilterKey } from '@/components/FilterDrawer'
+import RefreshButton from '@/components/RefreshButton'
 import RowActions from '@/components/RowActions'
 import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import { PERIOD_OPTIONS } from '@/lib/constants'
 import { formatBytes, formatDate, formatMoney } from '@/lib/format'
@@ -871,9 +873,7 @@ export default function UsersPage() {
                 onReset={tablePrefs.reset}
               />
             )}
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={refresh}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={refresh} />
           </div>
         </div>
 
@@ -984,6 +984,8 @@ export default function UsersPage() {
               />
             </div>
           </div>
+        ) : loading && !items.length ? (
+          <TableSkeleton rows={6} />
         ) : (
         <Table<User>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}

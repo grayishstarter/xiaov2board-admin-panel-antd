@@ -3,6 +3,12 @@ interface CacheEntry {
   expiresAt: number
 }
 
+interface CachedRequestOptions {
+  ttlMs?: number
+  /** 手动刷新时强制回源并写入最新缓存 */
+  force?: boolean
+}
+
 const store = new Map<string, CacheEntry>()
 const DEFAULT_TTL_MS = 60_000
 
@@ -10,11 +16,13 @@ const DEFAULT_TTL_MS = 60_000
 export async function cachedRequest<T>(
   key: string,
   loader: () => Promise<T>,
-  ttlMs = DEFAULT_TTL_MS,
+  { ttlMs = DEFAULT_TTL_MS, force = false }: CachedRequestOptions = {},
 ): Promise<T> {
-  const hit = store.get(key)
-  if (hit && hit.expiresAt > Date.now()) {
-    return hit.data as T
+  if (!force) {
+    const hit = store.get(key)
+    if (hit && hit.expiresAt > Date.now()) {
+      return hit.data as T
+    }
   }
   const data = await loader()
   store.set(key, { data, expiresAt: Date.now() + ttlMs })

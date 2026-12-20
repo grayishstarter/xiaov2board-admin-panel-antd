@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+/** 轮询任务触发来源：用于区分首屏加载、手动刷新与后台静默刷新 */
+export type PollingTrigger = 'initial' | 'manual' | 'auto' | 'event'
+
 interface PollingOptions {
   enabled?: boolean
   /** 启用时是否立即执行一次（页面已有首屏请求时设为 false） */
@@ -14,10 +17,10 @@ interface PollingResult {
 
 /**
  * 后台轮询：页面隐藏时暂停，窗口重新聚焦 / 网络恢复时立即刷新，
- * 连续失败按指数退避重试。
+ * 连续失败按指数退避重试。任务回调会收到触发来源，页面可据此决定是否显示刷新遮罩。
  */
 export function usePolling(
-  task: () => Promise<unknown>,
+  task: (trigger: PollingTrigger) => Promise<unknown>,
   intervalMs: number,
   { enabled = true, immediate = false }: PollingOptions = {},
 ): PollingResult {
@@ -29,10 +32,11 @@ export function usePolling(
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null)
   const [failing, setFailing] = useState(false)
   const runningRef = useRef(false)
+  const pendingManualRef = useRef(false)
   const failuresRef = useRef(0)
   const timerRef = useRef<number | null>(null)
   const scheduleRef = useRef<(delay?: number) => void>(() => {})
-  const runRef = useRef<(auto: boolean) => Promise<void>>(async () => {})
+  const runRef = useRef<(trigger: PollingTrigger) => Promise<void>>(async () => {})
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -52,7 +56,7 @@ export function usePolling(
       timerRef.current = window.setTimeout(
         () => {
           timerRef.current = null
-          void runRef.current(true)
+          void runRef.current('auto')
         },
         delay ?? backoff,
       )
@@ -61,17 +65,21 @@ export function usePolling(
   )
 
   const run = useCallback(
-    async (auto: boolean) => {
+    async (trigger: PollingTrigger) => {
       if (!enabledRef.current) return
-      if (runningRef.current) return
-      if (auto && document.hidden) {
+      if (runningRef.current) {
+        // 后台轮询进行中点击手动刷新时排队执行，避免静默丢弃用户操作
+        if (trigger === 'manual') pendingManualRef.current = true
+        return
+      }
+      if (trigger === 'auto' && document.hidden) {
         schedule()
         return
       }
       clearTimer()
       runningRef.current = true
       try {
-        await taskRef.current()
+        await taskRef.current(trigger)
         failuresRef.current = 0
         setFailing(false)
         setLastUpdatedAt(Date.now())
@@ -80,7 +88,12 @@ export function usePolling(
         setFailing(true)
       } finally {
         runningRef.current = false
-        schedule()
+        if (pendingManualRef.current) {
+          pendingManualRef.current = false
+          void runRef.current('manual')
+        } else {
+          schedule()
+        }
       }
     },
     [clearTimer, schedule],
@@ -98,12 +111,12 @@ export function usePolling(
     failuresRef.current = 0
     setFailing(false)
     const refreshWhenVisible = () => {
-      if (!document.hidden) void runRef.current(false)
+      if (!document.hidden) void runRef.current('event')
     }
     document.addEventListener('visibilitychange', refreshWhenVisible)
     window.addEventListener('focus', refreshWhenVisible)
     window.addEventListener('online', refreshWhenVisible)
-    if (immediate) void runRef.current(false)
+    if (immediate) void runRef.current('initial')
     scheduleRef.current()
     return () => {
       clearTimer()
@@ -114,7 +127,7 @@ export function usePolling(
   }, [clearTimer, enabled, immediate])
 
   const refresh = useCallback(() => {
-    void runRef.current(false)
+    void runRef.current('manual')
   }, [])
 
   return { lastUpdatedAt, failing, refresh }

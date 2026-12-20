@@ -19,10 +19,8 @@ import {
   type TableColumnsType,
 } from 'antd'
 import {
-  EditOutlined,
   BoldOutlined,
   CodeOutlined,
-  DeleteOutlined,
   FullscreenExitOutlined,
   FullscreenOutlined,
   HolderOutlined,
@@ -31,7 +29,6 @@ import {
   OrderedListOutlined,
   PictureOutlined,
   PlusOutlined,
-  ReloadOutlined,
   StrikethroughOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
@@ -48,8 +45,10 @@ import { errorMessage } from '@/lib/http'
 import { formatDate } from '@/lib/format'
 import { renderMarkdown } from '@/lib/markdown'
 import { usePendingIds } from '@/hooks/usePendingIds'
-import RowActions from '@/components/RowActions'
+import RefreshButton from '@/components/RefreshButton'
+import RowTextActions from '@/components/RowTextActions'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import type { KnowledgeSummary } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
@@ -368,21 +367,19 @@ export default function KnowledgePage() {
     {
       title: '操作',
       key: 'actions',
-      width: 68,
+      width: 116,
       align: 'right',
       fixed: 'right',
       render: (_, article) => (
-        <RowActions
+        <RowTextActions
           items={[
-            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-            { type: 'divider' },
-            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+            { key: 'edit', label: '编辑' },
+            { key: 'delete', label: '删除', danger: true },
           ]}
           onAction={(key) => {
             if (key === 'edit') void openEdit(article)
             if (key === 'delete') remove(article)
           }}
-          label={`${article.title} 更多操作`}
         />
       ),
     },
@@ -394,62 +391,56 @@ export default function KnowledgePage() {
     <div>
       {error ? <div className="v2-alert v2-alert-danger">{error}</div> : null}
 
-      {loading && !articles.length ? (
-        <div className="v2-block">
-          <div className="v2-block-content">
-            <Skeleton active paragraph={{ rows: 6 }} />
-          </div>
-        </div>
-      ) : (
-        <div className="v2-block">
-          <div className="v2-block-toolbar">
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-              新增文章
-            </Button>
-            <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={KNOWLEDGE_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
-              <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void refresh()}>
-                刷新
-              </Button>
-            </div>
-          </div>
-          <Table<KnowledgeSummary>
-          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
-            rowKey="id"
-            columns={tablePrefs.filterColumns(columns)}
-            dataSource={articles}
-            loading={loading}
-            scroll={{ x: 900 }}
-            pagination={false}
-            locale={{
-              emptyText: <TableEmpty description="知识库还是空的，新增一篇文章后用户即可在前台帮助中心查看" />,
-            }}
-            onRow={(_, index) => ({
-              onDragOver: (event) => {
-                event.preventDefault()
-                if (index !== undefined) setOverIndex(index)
-              },
-              onDrop: (event) => {
-                event.preventDefault()
-                if (index !== undefined) handleDrop(index)
-              },
-              style:
-                dragIndex !== null &&
-                overIndex === index &&
-                dragIndex !== index
-                  ? { background: 'var(--v2-primary-tint)' }
-                  : undefined,
-            })}
+      <div className="v2-block">
+        <div className="v2-block-toolbar">
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            新增文章
+          </Button>
+          <div className="v2-block-toolbar-right">
+          <TableSettings
+            columns={KNOWLEDGE_COLUMN_OPTIONS}
+            hiddenKeys={tablePrefs.hiddenKeys}
+            density={tablePrefs.density}
+            onToggleColumn={tablePrefs.toggleColumn}
+            onDensityChange={tablePrefs.setDensity}
+            onReset={tablePrefs.reset}
           />
+            <RefreshButton loading={loading} onClick={() => void refresh()} />
+          </div>
         </div>
-      )}
+        {loading && !articles.length ? (
+          <TableSkeleton rows={6} />
+        ) : (
+        <Table<KnowledgeSummary>
+          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
+          rowKey="id"
+          columns={tablePrefs.filterColumns(columns)}
+          dataSource={articles}
+          loading={loading}
+          scroll={{ x: 900 }}
+          pagination={false}
+          locale={{
+            emptyText: <TableEmpty description="知识库还是空的，新增一篇文章后用户即可在前台帮助中心查看" />,
+          }}
+          onRow={(_, index) => ({
+            onDragOver: (event) => {
+              event.preventDefault()
+              if (index !== undefined) setOverIndex(index)
+            },
+            onDrop: (event) => {
+              event.preventDefault()
+              if (index !== undefined) handleDrop(index)
+            },
+            style:
+              dragIndex !== null &&
+              overIndex === index &&
+              dragIndex !== index
+                ? { background: 'var(--v2-primary-tint)' }
+                : undefined,
+          })}
+        />
+        )}
+      </div>
 
       <Modal
         open={dialogOpen}

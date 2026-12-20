@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react'
-import { Button, Skeleton, Table, Typography } from 'antd'
-import { CheckCircleFilled, CloseCircleFilled, ReloadOutlined } from '@ant-design/icons'
+import { Skeleton, Table, Typography } from 'antd'
+import { CheckCircleFilled, CloseCircleFilled } from '@ant-design/icons'
 import { fetchQueueSystemStatus, fetchQueueStats, fetchQueueWorkload } from '@/api/queue'
+import PanelBusy from '@/components/PanelBusy'
+import RefreshButton from '@/components/RefreshButton'
 import TableEmpty from '@/components/TableEmpty'
-import { usePolling } from '@/hooks/usePolling'
+import { usePolling, type PollingTrigger } from '@/hooks/usePolling'
 import { errorMessage } from '@/lib/http'
 import { formatClock, formatDate } from '@/lib/format'
 import type { QueueStats, QueueWorkloadItem, SystemStatus } from '@/types/api'
@@ -24,9 +26,9 @@ export default function QueuePage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError('')
+  const load = useCallback(async (trigger: PollingTrigger) => {
+    const showBusy = trigger === 'initial' || trigger === 'manual'
+    if (showBusy) setLoading(true)
     try {
       const results = await Promise.allSettled([
         fetchQueueStats(),
@@ -42,8 +44,9 @@ export default function QueuePage() {
         setError(message)
         throw new Error(message)
       }
+      setError('')
     } finally {
-      setLoading(false)
+      if (showBusy) setLoading(false)
     }
   }, [])
 
@@ -54,6 +57,7 @@ export default function QueuePage() {
 
   const queues = workload.filter((item) => item.name !== 'default')
   const running = Boolean(stats?.status)
+  const panelBusy = loading && Boolean(stats)
 
   return (
     <div>
@@ -75,16 +79,13 @@ export default function QueuePage() {
           <div className="v2-block">
             <div className="v2-block-header">
               <h3 className="v2-block-title">总览</h3>
-              <Button
-                size="small"
-                icon={<ReloadOutlined spin={loading} />}
-                disabled={loading}
-                onClick={refresh}
-              >
-                刷新
-              </Button>
+              <RefreshButton size="small" loading={loading} onClick={refresh} />
             </div>
-            <div className="v2-block-content v2-block-content-p0">
+            <PanelBusy
+              busy={panelBusy}
+              tip="正在刷新队列数据…"
+              className="v2-block-content v2-block-content-p0"
+            >
               <div className="v2-queue-grid">
                 <div className="v2-queue-cell">
                   <div className="v2-queue-label">当前作业量</div>
@@ -110,7 +111,7 @@ export default function QueuePage() {
                   </div>
                 </div>
               </div>
-            </div>
+            </PanelBusy>
           </div>
 
           <div className="v2-block">
@@ -122,6 +123,7 @@ export default function QueuePage() {
                 rowKey="name"
                 pagination={false}
                 dataSource={queues}
+                loading={panelBusy}
                 locale={{ emptyText: <TableEmpty description="暂无业务队列数据" /> }}
                 columns={[
                   {

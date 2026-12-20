@@ -33,7 +33,6 @@ import {
   HolderOutlined,
   PlusOutlined,
   QuestionCircleOutlined,
-  ReloadOutlined,
   SaveOutlined,
   SearchOutlined,
   UserOutlined,
@@ -55,8 +54,10 @@ import { copyText } from '@/lib/clipboard'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
+import RefreshButton from '@/components/RefreshButton'
 import RowActions from '@/components/RowActions'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { PROTOCOL_OPTIONS, protocolLabel, protocolTagColor } from '@/lib/constants'
 import {
   JSON_FIELDS,
@@ -1037,14 +1038,14 @@ export default function NodesPage() {
     }
   }, [])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     setLoading(true)
     setError('')
     try {
       const [nodeList, groupList, routeList] = await Promise.all([
         fetchNodes(),
-        fetchGroups().catch(() => []),
-        fetchRoutes().catch(() => []),
+        fetchGroups({ force }).catch(() => []),
+        fetchRoutes({ force }).catch(() => []),
       ])
       setNodes(nodeList)
       setGroups(groupList)
@@ -1686,60 +1687,64 @@ export default function NodesPage() {
               <Button icon={<HolderOutlined />} disabled={loading || !nodes.length} onClick={startSorting}>
                 编辑排序
               </Button>
-              <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
-                刷新
-              </Button>
+              <RefreshButton loading={loading} onClick={() => void load(true)} />
             </div>
           </div>
 
           {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
 
-          <div style={{ padding: '12px 16px', fontSize: 12, color: 'var(--v2-text-tertiary)' }}>
-            共 {nodes.length} 个节点{sortedFiltered.length !== nodes.length ? `，筛选后 ${sortedFiltered.length} 个` : ''} · {onlineCount} 在线
-          </div>
+          {loading && !nodes.length ? (
+            <TableSkeleton rows={6} />
+          ) : (
+            <>
+              <div style={{ padding: '12px 16px', fontSize: 12, color: 'var(--v2-text-tertiary)' }}>
+                共 {nodes.length} 个节点{sortedFiltered.length !== nodes.length ? `，筛选后 ${sortedFiltered.length} 个` : ''} · {onlineCount} 在线
+              </div>
 
-          <Table<ServerNode>
-          size={tablePrefs.density === 'small' ? 'small' : 'middle'}
-            rowKey={(node) => `${node.type}-${node.id}`}
-            columns={tablePrefs.filterColumns(columns)}
-            dataSource={pagedNodes}
-            loading={loading}
-            scroll={{ x: 1000 }}
-            rowClassName={(record) => (record.parent_id ? 'v2-node-child-row' : '')}
-            onChange={(_, __, sorter) => {
-              const next = (Array.isArray(sorter) ? sorter[0] : sorter)?.order ?? null
-              if (next !== onlineSort) {
-                setOnlineSort(next)
-                setPage(1)
-              }
-            }}
-            locale={{
-              emptyText: <TableEmpty description="没有找到节点，尝试调整筛选条件或添加新节点" />,
-            }}
-            styles={{ pagination: { root: { margin: '12px 0', padding: '0 16px' } } }}
-            pagination={{
-              current: page,
-              pageSize,
-              total: sortedFiltered.length,
-              size: 'small',
-              showSizeChanger: true,
-              pageSizeOptions: [10, 50, 100, 500],
-              showTotal: (value) => `共 ${value} 条`,
-              onChange: (nextPage, nextSize) => {
-                if (nextSize !== pageSize) {
-                  setPageSize(nextSize)
-                  setPage(1)
-                  try {
-                    localStorage.setItem('server_manage_page_size', String(nextSize))
-                  } catch {
-                    // 忽略存储异常
+              <Table<ServerNode>
+                size={tablePrefs.density === 'small' ? 'small' : 'middle'}
+                rowKey={(node) => `${node.type}-${node.id}`}
+                columns={tablePrefs.filterColumns(columns)}
+                dataSource={pagedNodes}
+                loading={loading}
+                scroll={{ x: 1000 }}
+                rowClassName={(record) => (record.parent_id ? 'v2-node-child-row' : '')}
+                onChange={(_, __, sorter) => {
+                  const next = (Array.isArray(sorter) ? sorter[0] : sorter)?.order ?? null
+                  if (next !== onlineSort) {
+                    setOnlineSort(next)
+                    setPage(1)
                   }
-                } else {
-                  setPage(nextPage)
-                }
-              },
-            }}
-          />
+                }}
+                locale={{
+                  emptyText: <TableEmpty description="没有找到节点，尝试调整筛选条件或添加新节点" />,
+                }}
+                styles={{ pagination: { root: { margin: '12px 0', padding: '0 16px' } } }}
+                pagination={{
+                  current: page,
+                  pageSize,
+                  total: sortedFiltered.length,
+                  size: 'small',
+                  showSizeChanger: true,
+                  pageSizeOptions: [10, 50, 100, 500],
+                  showTotal: (value) => `共 ${value} 条`,
+                  onChange: (nextPage, nextSize) => {
+                    if (nextSize !== pageSize) {
+                      setPageSize(nextSize)
+                      setPage(1)
+                      try {
+                        localStorage.setItem('server_manage_page_size', String(nextSize))
+                      } catch {
+                        // 忽略存储异常
+                      }
+                    } else {
+                      setPage(nextPage)
+                    }
+                  },
+                }}
+              />
+            </>
+          )}
         </div>
       )}
 

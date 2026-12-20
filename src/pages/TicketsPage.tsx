@@ -18,7 +18,6 @@ import {
 import {
   ArrowDownOutlined,
   LineChartOutlined,
-  ReloadOutlined,
   SearchOutlined,
   SendOutlined,
   UserOutlined,
@@ -26,8 +25,11 @@ import {
 import { closeTicket, fetchTicketDetail, fetchTickets, replyTicket } from '@/api/tickets'
 import { fetchUserDetail } from '@/api/users'
 import TicketMessageContent from '@/components/tickets/TicketMessageContent'
+import RefreshButton from '@/components/RefreshButton'
+import RowTextActions from '@/components/RowTextActions'
 import StatusTag, { type StatusTone } from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { usePolling } from '@/hooks/usePolling'
 import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
 import { errorMessage } from '@/lib/http'
@@ -497,30 +499,16 @@ export default function TicketsPage() {
       align: 'right',
       fixed: 'right',
       render: (_, ticket) => (
-        <Flex align="center" justify="flex-end">
-          <Button
-            type="link"
-            size="small"
-            style={{ padding: 0, height: 'auto', fontSize: 13 }}
-            onClick={() => void openDetail(ticket)}
-          >
-            查看
-          </Button>
-          {Number(ticket.status) !== 1 ? (
-            <>
-              <span className="v2-action-sep" aria-hidden="true" />
-              <Button
-                type="link"
-                size="small"
-                danger
-                style={{ padding: 0, height: 'auto', fontSize: 13 }}
-                onClick={() => askClose(ticket)}
-              >
-                关闭
-              </Button>
-            </>
-          ) : null}
-        </Flex>
+        <RowTextActions
+          items={[
+            { key: 'view', label: '查看' },
+            { key: 'close', label: '关闭', danger: true, hidden: Number(ticket.status) === 1 },
+          ]}
+          onAction={(key) => {
+            if (key === 'view') void openDetail(ticket)
+            if (key === 'close') askClose(ticket)
+          }}
+        />
       ),
     },
   ]
@@ -574,9 +562,7 @@ export default function TicketsPage() {
               value={emailSearch}
               onChange={(event) => onEmailChange(event.target.value)}
             />
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={() => void load()} />
           </div>
         </div>
         {!isDesktop ? (
@@ -666,6 +652,8 @@ export default function TicketsPage() {
               />
             </div>
           </div>
+        ) : loading && !tickets.length ? (
+          <TableSkeleton rows={5} />
         ) : (
         <Table<Ticket>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}

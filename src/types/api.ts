@@ -16,15 +16,6 @@ export interface FilterRule {
   value: string | number
 }
 
-export interface PaginationParams {
-  current: number
-  pageSize: number
-  sort?: string
-  sort_type?: 'ASC' | 'DESC'
-  filter?: FilterRule[]
-  [key: string]: unknown
-}
-
 export interface AuthData {
   token: string
   is_admin: number
@@ -103,11 +94,6 @@ export interface User {
   ips?: string
   subscribe_url?: string
   invite_user?: User | null
-}
-
-export interface UserListResult {
-  data: User[]
-  total: number
 }
 
 export interface Plan {
@@ -347,19 +333,6 @@ export interface UserStatRecord {
   updated_at: number
 }
 
-export interface SystemLog {
-  id: number
-  level: string
-  message: string
-  context?: string
-  created_at: number
-}
-
-export interface PageQuery {
-  current: number
-  pageSize: number
-}
-
 export interface Coupon {
   id: number
   code: string
@@ -483,12 +456,4 @@ export interface QueueWorkloadItem {
   wait: number | string
   processes: number
   split_queues: Array<{ name: string; length: number; wait: number }> | null
-}
-
-export interface QueueMasterSupervisor {
-  name?: string
-  status?: string
-  processes?: Array<Record<string, unknown>>
-  options?: Record<string, unknown>
-  [key: string]: unknown
 }

@@ -9,12 +9,12 @@ export function fetchNodes() {
   return adminGet<ServerNode[]>('/server/manage/getNodes')
 }
 
-export function fetchGroups() {
-  return cachedRequest(GROUPS_CACHE_KEY, () => adminGet<ServerGroup[]>('/server/group/fetch'))
+export function fetchGroups(options: { force?: boolean } = {}) {
+  return cachedRequest(GROUPS_CACHE_KEY, () => adminGet<ServerGroup[]>('/server/group/fetch'), options)
 }
 
-export function fetchRoutes() {
-  return cachedRequest(ROUTES_CACHE_KEY, () => adminGet<ServerRoute[]>('/server/route/fetch'))
+export function fetchRoutes(options: { force?: boolean } = {}) {
+  return cachedRequest(ROUTES_CACHE_KEY, () => adminGet<ServerRoute[]>('/server/route/fetch'), options)
 }
 
 export async function saveGroup(payload: { id?: number; name: string }) {

@@ -19,10 +19,7 @@ import {
 import {
   CheckOutlined,
   CopyOutlined,
-  DeleteOutlined,
-  EditOutlined,
   PlusOutlined,
-  ReloadOutlined,
 } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { downloadGiftcardCsv, dropGiftcard, fetchGiftcards, saveGiftcard } from '@/api/giftcards'
@@ -30,9 +27,11 @@ import { fetchPlans } from '@/api/plans'
 import { errorMessage, saveBlob } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
-import RowActions from '@/components/RowActions'
+import RefreshButton from '@/components/RefreshButton'
+import RowTextActions from '@/components/RowTextActions'
 import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { formatDate, formatMoney } from '@/lib/format'
 import type { Giftcard, Plan } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
@@ -506,15 +505,14 @@ export default function GiftcardsPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 68,
+      width: 116,
       align: 'right',
       fixed: 'right',
       render: (_, card) => (
-        <RowActions
+        <RowTextActions
           items={[
-            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-            { type: 'divider' },
-            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+            { key: 'edit', label: '编辑' },
+            { key: 'delete', label: '删除', danger: true },
           ]}
           onAction={(key) => {
             if (key === 'edit') {
@@ -523,7 +521,6 @@ export default function GiftcardsPage() {
             }
             if (key === 'delete') remove(card)
           }}
-          label={`${card.name} 更多操作`}
         />
       ),
     },
@@ -552,12 +549,13 @@ export default function GiftcardsPage() {
               onDensityChange={tablePrefs.setDensity}
               onReset={tablePrefs.reset}
             />
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={() => void load()} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
+        {loading && !cards.length ? (
+          <TableSkeleton rows={6} />
+        ) : (
         <Table<Giftcard>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
@@ -585,6 +583,7 @@ export default function GiftcardsPage() {
             },
           }}
         />
+        )}
       </div>
 
       <GiftcardModal

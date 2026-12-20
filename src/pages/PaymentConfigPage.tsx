@@ -21,11 +21,8 @@ import {
   ArrowUpOutlined,
   CheckOutlined,
   CopyOutlined,
-  DeleteOutlined,
-  EditOutlined,
   HolderOutlined,
   PlusOutlined,
-  ReloadOutlined,
 } from '@ant-design/icons'
 import {
   dropPayment,
@@ -38,9 +35,11 @@ import {
 } from '@/api/settings'
 import { errorMessage } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
-import RowActions from '@/components/RowActions'
+import RefreshButton from '@/components/RefreshButton'
+import RowTextActions from '@/components/RowTextActions'
 import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { formatMoney } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
@@ -452,21 +451,19 @@ export default function PaymentConfigPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 68,
+      width: 116,
       align: 'right',
       fixed: 'right',
       render: (_, payment) => (
-        <RowActions
+        <RowTextActions
           items={[
-            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-            { type: 'divider' },
-            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+            { key: 'edit', label: '编辑' },
+            { key: 'delete', label: '删除', danger: true },
           ]}
           onAction={(key) => {
             if (key === 'edit') void openEdit(payment)
             if (key === 'delete') remove(payment)
           }}
-          label={`${payment.name} 更多操作`}
         />
       ),
     },
@@ -492,11 +489,12 @@ export default function PaymentConfigPage() {
               onDensityChange={tablePrefs.setDensity}
               onReset={tablePrefs.reset}
             />
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void loadPayments()}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={() => void loadPayments()} />
           </div>
         </div>
+        {loading && !payments.length ? (
+          <TableSkeleton rows={5} />
+        ) : (
         <Table<Payment>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
@@ -544,6 +542,7 @@ export default function PaymentConfigPage() {
                 : undefined,
           })}
         />
+        )}
       </div>
 
       <Modal

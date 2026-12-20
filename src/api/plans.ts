@@ -4,8 +4,8 @@ import type { Plan } from '@/types/api'
 
 const PLANS_CACHE_KEY = 'plans'
 
-export function fetchPlans() {
-  return cachedRequest(PLANS_CACHE_KEY, () => adminGet<Plan[]>('/plan/fetch'))
+export function fetchPlans(options: { force?: boolean } = {}) {
+  return cachedRequest(PLANS_CACHE_KEY, () => adminGet<Plan[]>('/plan/fetch'), options)
 }
 
 export async function savePlan(payload: Record<string, unknown>) {

@@ -1,6 +1,6 @@
-import type { Order, ServerProtocol } from '@/types/api'
+import type { Order } from '@/types/api'
 
-export type Tone = 'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' | 'info' | 'muted'
+type Tone = 'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' | 'info' | 'muted'
 
 export const ORDER_STATUS: Record<number, { label: string; tone: Tone }> = {
   0: { label: '待支付', tone: 'warning' },
@@ -75,51 +75,8 @@ export const PROTOCOL_OPTIONS = [
   { value: 'v2node', label: 'V2Node' },
 ] as const
 
-export const NODE_STATUS: Record<number, { label: string; tone: Tone }> = {
-  0: { label: '离线', tone: 'destructive' },
-  1: { label: '待推送', tone: 'warning' },
-  2: { label: '在线', tone: 'success' },
-}
-
-export const RESET_TRAFFIC_METHODS = [
-  { value: '0', label: '每月 1 号重置' },
-  { value: '1', label: '按月重置' },
-  { value: '2', label: '不重置' },
-  { value: '3', label: '每年 1 月 1 日重置' },
-  { value: '4', label: '按年重置' },
-] as const
-
-export const USER_FILTER_FIELDS = [
-  { value: 'id', label: 'ID' },
-  { value: 'email', label: '邮箱' },
-  { value: 'transfer_enable', label: '总流量' },
-  { value: 'device_limit', label: '设备数' },
-  { value: 'd', label: '已用流量' },
-  { value: 'expired_at', label: '到期时间' },
-  { value: 'balance', label: '余额' },
-  { value: 'banned', label: '封禁状态' },
-  { value: 'plan_id', label: '套餐' },
-] as const
-
 export function protocolLabel(type: string | null | undefined): string {
   return PROTOCOL_LABELS[String(type)] || String(type || '未知')
-}
-
-/** 协议色点：节点列表用颜色区分配置类型，文字信息由 protocolLabel 提供 */
-export const PROTOCOL_DOT_CLASS: Record<string, string> = {
-  trojan: 'bg-chart-4',
-  vmess: 'bg-chart-1',
-  shadowsocks: 'bg-chart-2',
-  tuic: 'bg-chart-3',
-  hysteria: 'bg-danger',
-  vless: 'bg-success',
-  anytls: 'bg-warning',
-  v2node: 'bg-chart-5',
-}
-
-export function protocolDotClass(type: string | null | undefined): string {
-  const normalized = type === 'v2ray' ? 'vmess' : String(type || '')
-  return PROTOCOL_DOT_CLASS[normalized] || 'bg-foreground-muted'
 }
 
 export function orderStatus(status: number) {
@@ -135,18 +92,6 @@ export function hasOrderCommission(order: Order): boolean {
   return ![0, 2].includes(Number(order.status)) && Number(order.commission_balance) > 0
 }
 
-/** 存在佣金且尚未发放时，管理员才能确认或驳回佣金 */
-export function canHandleOrderCommission(order: Order): boolean {
-  return hasOrderCommission(order) && Number(order.commission_status) !== 2
-}
-
-export function nodeStatus(status: number) {
-  return NODE_STATUS[Number(status)] || { label: '未知', tone: 'muted' as Tone }
-}
-
-export function isProtocol(value: string): value is ServerProtocol {
-  return ['shadowsocks', 'vmess', 'trojan', 'tuic', 'hysteria', 'vless', 'anytls', 'v2node'].includes(value)
-}
 /** 原版节点列表协议标签颜色（getTypeTag） */
 export const PROTOCOL_TAG_COLORS: Record<string, string> = {
   shadowsocks: '#489851',

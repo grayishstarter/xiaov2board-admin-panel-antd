@@ -94,13 +94,12 @@
 | 佣金状态 | 待确认 `warning`，发放中 `info`，已发放 `success`，已驳回 `neutral` |
 | 工单级别 | 低 `neutral`，中 `warning`，高 `danger` |
 
-### 3.2 行操作 `RowActions`
+### 3.2 行操作 `RowActions` / `RowTextActions`
 
-路径：`src/components/RowActions.tsx`
+路径：`src/components/RowActions.tsx`、`src/components/RowTextActions.tsx`
 
-- 表格“操作”列宽度固定 68px，右对齐且 `fixed: 'right'`。
-- 菜单内“编辑/查看”在前，`divider` 分隔，删除/关闭等危险动作置底并 `danger: true`。
-- 高频处理型页面（如工单管理）允许将操作直接平铺为文字按钮，动作之间用 `.v2-action-sep` 竖线分隔（如「查看 | 关闭」），操作列宽 116px。
+- 两个及以上操作时使用 `RowActions`：表格“操作”列宽度固定 68px，右对齐且 `fixed: 'right'`；菜单内“编辑/查看”在前，`divider` 分隔，删除/关闭等危险动作置底并 `danger: true`。
+- 仅有一到两个操作（如「编辑 | 删除」「查看 | 关闭」）时使用 `RowTextActions` 平铺文字按钮，动作之间用 `.v2-action-sep` 竖线分隔，操作列宽 116px，避免每次点击展开下拉菜单；适用于支付配置、权限组、路由、订阅、优惠券、礼品卡、公告、知识库与工单管理。
 - 删除确认沿用 `modal.confirm`，不再使用每行红色描边按钮。
 
 ### 3.3 按钮层级
@@ -154,6 +153,14 @@
 - 桌面端使用固定像素宽度并在大屏封顶，避免 1920/2560 屏幕下被百分比拉得过宽。
 - 小于 768px 自动全屏；新增抽屉先按内容类型选择 `kind`，保持宽度一致。
 
+### 3.9 刷新与加载态
+
+- **首次加载（无数据）**：列表使用 `TableSkeleton`，保留区块工具栏；表单/指标页使用 `Skeleton`。
+- **已有数据刷新**：保留原内容不卸载，避免表单失焦和骨架闪烁；表格用 `Table loading` 遮罩，非表格面板用 `PanelBusy`（半透明遮罩 + Spin + `aria-busy`）。
+- **刷新按钮**：统一使用 `RefreshButton`（`ReloadOutlined spin` + 禁用 + `aria-busy`），文案「刷新」；表单类页面可用「重新加载」。
+- **手动刷新与缓存**：手动刷新必须绕过 60 秒字典缓存回源（`fetchPlans({ force: true })` / `fetchGroups({ force: true })` / `fetchRoutes({ force: true })`）；切页首屏可继续命中缓存即时展示。
+- **后台轮询**：`usePolling` 任务回调接收触发来源（`initial | manual | auto | event`）；首屏/手动刷新可显示加载态，自动轮询与聚焦恢复静默更新，仅刷新数据与“上次更新/失败重试”提示，不闪遮罩。
+
 ## 4. 新页面自检清单
 
 - [ ] 没有在页面中写死颜色、金额符号或日期格式。
@@ -162,7 +169,8 @@
 - [ ] 工具栏只有一个 primary 主按钮。
 - [ ] 数据列统一左对齐，仅操作列右对齐；数值列使用等宽数字。
 - [ ] 表格在 1440px 宽度下布局完整；窄屏允许横向滚动且操作列固定。
-- [ ] 空状态使用 `TableEmpty`，加载态使用骨架或表格 loading。
+- [ ] 空状态使用 `TableEmpty`；首屏无数据用 `TableSkeleton` 或 `Skeleton`，刷新用表格 loading 或 `PanelBusy`。
+- [ ] 刷新按钮使用 `RefreshButton`；手动刷新强制回源，后台轮询静默更新。
 - [ ] 移动端（390px）无页面级横向溢出。
 - [ ] 深浅色切换后对比度与语义色正常。
 - [ ] 通过 `npm run typecheck`、`npx antd lint src --format json`、`npm run build`。

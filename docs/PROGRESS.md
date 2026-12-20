@@ -79,3 +79,10 @@
 - ✅ 移动端：用户管理与工单管理在窄屏改为卡片列表 + 分页，工具栏精简；其它表格保留固定操作列横向滚动。
 - ✅ 性能与复用：新增前端字典缓存（套餐/权限组/路由 60 秒 TTL，写操作失效）；重型抽屉/弹窗改为懒加载；用户操作文案统一（查看订单/邀请记录/流量记录）。
 - ✅ 验证：`npm run typecheck`、`npx antd lint`、`npm run build`、`npm run pack:legacy` 全部通过；功能冒烟 13 项全部 PASS（命令面板、表格列显隐/密度持久化、节点 URL 同步、队列轮询时间、离线提示）；移动端与改后列表截图复核通过。
+
+## 阶段 9：刷新状态与加载态统一（2026-12-20）
+- ✅ 缓存强制回源：`cachedRequest` 增加 `force` 选项；套餐/权限组/路由的手动刷新改为 `force: true`，修复 60 秒缓存期内点击刷新不发请求、无加载态的问题。
+- ✅ 共享组件：新增 `RefreshButton`（统一按钮旋转/禁用/aria）、`PanelBusy`（已有数据刷新遮罩）、`TableSkeleton`（列表首屏骨架）。
+- ✅ 页面接入：全部列表页接入 `RefreshButton` 与首屏骨架；系统配置“重新加载”增加内容区遮罩且不卸载表单；队列监控区分首屏/手动刷新/后台轮询，补总览遮罩与表格 loading；节点刷新强制同步权限组/路由；支付配置与仪表盘刷新按钮一并统一。
+- ✅ 轮询增强：`usePolling` 传入触发来源（initial/manual/auto/event），后台轮询静默更新，手动刷新在轮询进行中自动排队。
+- ✅ 验证：`npm run typecheck`、`npx antd lint src --format json`、`npm run build` 通过；已更新 `docs/DESIGN_SYSTEM.md` 刷新与加载态规范。

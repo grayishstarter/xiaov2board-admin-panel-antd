@@ -1,4 +1,4 @@
-import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
+import axios, { AxiosError } from 'axios'
 import type { ApiEnvelope, ApiErrorBody } from '@/types/api'
 import { adminPath, getRuntimeConfig } from './runtime'
 
@@ -95,22 +95,10 @@ http.interceptors.response.use(
   },
 )
 
-/** 原始 JSON 响应（不做 data 解包） */
-export async function apiRequest<T>(config: AxiosRequestConfig): Promise<T> {
-  const response = await http.request<T>(config)
-  return response.data
-}
-
 /** GET 并解包 { data } */
 export async function getData<T>(path: string, params?: Record<string, unknown>): Promise<T> {
   const response = await http.get<ApiEnvelope<T>>(path, { params })
   return response.data.data
-}
-
-/** GET 原始响应（用于 { data, total } 列表或 Horizon 等特殊结构） */
-export async function getRaw<T>(path: string, params?: Record<string, unknown>): Promise<T> {
-  const response = await http.get<T>(path, { params })
-  return response.data
 }
 
 /** GET 分页列表 */
@@ -128,12 +116,6 @@ export async function postData<T>(path: string, data?: unknown): Promise<T> {
   return response.data.data
 }
 
-/** POST 原始响应 */
-export async function postRaw<T>(path: string, data?: unknown): Promise<T> {
-  const response = await http.post<T>(path, data ?? {})
-  return response.data
-}
-
 /** 后台管理接口快捷方法：自动拼 /{securePath} */
 export function adminGet<T>(path: string, params?: Record<string, unknown>): Promise<T> {
   return getData<T>(adminPath(path), params)
@@ -145,10 +127,6 @@ export function adminGetPage<T>(path: string, params?: Record<string, unknown>) 
 
 export function adminPost<T>(path: string, data?: unknown): Promise<T> {
   return postData<T>(adminPath(path), data)
-}
-
-export function adminGetRaw<T>(path: string, params?: Record<string, unknown>): Promise<T> {
-  return getRaw<T>(adminPath(path), params)
 }
 
 /** 下载 CSV 等二进制内容 */

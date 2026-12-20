@@ -13,10 +13,12 @@ import {
   Typography,
   type TableColumnsType,
 } from 'antd'
-import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PlusOutlined } from '@ant-design/icons'
 import { dropNotice, fetchNotices, saveNotice, toggleNotice } from '@/api/notices'
-import RowActions from '@/components/RowActions'
+import RefreshButton from '@/components/RefreshButton'
+import RowTextActions from '@/components/RowTextActions'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { errorMessage } from '@/lib/http'
 import { formatDate } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
@@ -190,20 +192,18 @@ export default function NoticesPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 68,
+      width: 116,
       align: 'right',
       render: (_, notice) => (
-        <RowActions
+        <RowTextActions
           items={[
-            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-            { type: 'divider' },
-            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+            { key: 'edit', label: '编辑' },
+            { key: 'delete', label: '删除', danger: true },
           ]}
           onAction={(key) => {
             if (key === 'edit') openEdit(notice)
             if (key === 'delete') remove(notice)
           }}
-          label={`${notice.title} 更多操作`}
         />
       ),
     },
@@ -225,12 +225,13 @@ export default function NoticesPage() {
               onDensityChange={tablePrefs.setDensity}
               onReset={tablePrefs.reset}
             />
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={() => void load()} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
+        {loading && !notices.length ? (
+          <TableSkeleton rows={5} />
+        ) : (
         <Table<Notice>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
@@ -252,6 +253,7 @@ export default function NoticesPage() {
             ),
           }}
         />
+        )}
       </div>
 
       <Modal

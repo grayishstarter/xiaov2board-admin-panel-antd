@@ -136,9 +136,3 @@ export function adminPath(path: string): string {
 export function isRuntimeConfigured(): boolean {
   return Boolean(cached.securePath)
 }
-export const THEME_PALETTES: Record<AdminThemeColor, { primary: string; primaryHover: string }> = {
-  default: { primary: '#0665d0', primaryHover: '#0557b2' },
-  black: { primary: '#343a40', primaryHover: '#23272b' },
-  darkblue: { primary: '#3b5998', primaryHover: '#2d4373' },
-  green: { primary: '#319795', primaryHover: '#2a807e' },
-}

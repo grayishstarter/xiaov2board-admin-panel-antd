@@ -10,10 +10,12 @@ import {
   Typography,
   type TableColumnsType,
 } from 'antd'
-import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import RowActions from '@/components/RowActions'
+import { PlusOutlined } from '@ant-design/icons'
+import RefreshButton from '@/components/RefreshButton'
+import RowTextActions from '@/components/RowTextActions'
 import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { dropRoute, fetchRoutes, saveRoute } from '@/api/nodes'
 import { errorMessage } from '@/lib/http'
 import type { ServerRoute } from '@/types/api'
@@ -70,11 +72,11 @@ export default function ServerRoutesPage() {
   const [editing, setEditing] = useState<ServerRoute | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     setLoading(true)
     setError('')
     try {
-      setRoutes(await fetchRoutes())
+      setRoutes(await fetchRoutes({ force }))
     } catch (err) {
       setError(errorMessage(err) || '路由规则加载失败')
       setRoutes([])
@@ -182,20 +184,18 @@ export default function ServerRoutesPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 68,
+      width: 116,
       align: 'right',
       render: (_, route) => (
-        <RowActions
+        <RowTextActions
           items={[
-            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-            { type: 'divider' },
-            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+            { key: 'edit', label: '编辑' },
+            { key: 'delete', label: '删除', danger: true },
           ]}
           onAction={(key) => {
             if (key === 'edit') openEdit(route)
             if (key === 'delete') remove(route)
           }}
-          label={`${route.remarks} 更多操作`}
         />
       ),
     },
@@ -217,12 +217,13 @@ export default function ServerRoutesPage() {
               onDensityChange={tablePrefs.setDensity}
               onReset={tablePrefs.reset}
             />
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={() => void load(true)} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
+        {loading && !routes.length ? (
+          <TableSkeleton rows={5} />
+        ) : (
         <Table<ServerRoute>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
@@ -244,6 +245,7 @@ export default function ServerRoutesPage() {
             ),
           }}
         />
+        )}
       </div>
 
       <Modal

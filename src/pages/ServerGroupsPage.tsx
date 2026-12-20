@@ -11,14 +11,13 @@ import {
 } from 'antd'
 import {
   ClusterOutlined,
-  DeleteOutlined,
-  EditOutlined,
   PlusOutlined,
-  ReloadOutlined,
   UserOutlined,
 } from '@ant-design/icons'
-import RowActions from '@/components/RowActions'
+import RefreshButton from '@/components/RefreshButton'
+import RowTextActions from '@/components/RowTextActions'
 import TableEmpty from '@/components/TableEmpty'
+import TableSkeleton from '@/components/TableSkeleton'
 import { dropGroup, fetchGroups, saveGroup } from '@/api/nodes'
 import { errorMessage } from '@/lib/http'
 import type { ServerGroup } from '@/types/api'
@@ -43,11 +42,11 @@ export default function ServerGroupsPage() {
   const [editing, setEditing] = useState<ServerGroup | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     setLoading(true)
     setError('')
     try {
-      setGroups(await fetchGroups())
+      setGroups(await fetchGroups({ force }))
     } catch (err) {
       setError(errorMessage(err) || '权限组加载失败')
       setGroups([])
@@ -146,20 +145,18 @@ export default function ServerGroupsPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 68,
+      width: 116,
       align: 'right',
       render: (_, group) => (
-        <RowActions
+        <RowTextActions
           items={[
-            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-            { type: 'divider' },
-            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+            { key: 'edit', label: '编辑' },
+            { key: 'delete', label: '删除', danger: true },
           ]}
           onAction={(key) => {
             if (key === 'edit') openEdit(group)
             if (key === 'delete') remove(group)
           }}
-          label={`${group.name} 更多操作`}
         />
       ),
     },
@@ -181,12 +178,13 @@ export default function ServerGroupsPage() {
               onDensityChange={tablePrefs.setDensity}
               onReset={tablePrefs.reset}
             />
-            <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void load()}>
-              刷新
-            </Button>
+            <RefreshButton loading={loading} onClick={() => void load(true)} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
+        {loading && !groups.length ? (
+          <TableSkeleton rows={5} />
+        ) : (
         <Table<ServerGroup>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
@@ -208,6 +206,7 @@ export default function ServerGroupsPage() {
             ),
           }}
         />
+        )}
       </div>
 
       <Modal
