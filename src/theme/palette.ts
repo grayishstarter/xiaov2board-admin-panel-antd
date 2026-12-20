@@ -11,6 +11,8 @@ export interface ThemePalette {
   primaryTint: string
   primaryBorder: string
   bgLayout: string
+  bgSidebar: string
+  bgHeader: string
   bgContainer: string
   bgElevated: string
   border: string
@@ -20,11 +22,27 @@ export interface ThemePalette {
   textTertiary: string
   fillHover: string
   mask: string
+  focusRing: string
   shadowCard: string
   shadowPop: string
   shadowAuth: string
   nodeChildBg: string
   nodeChildHoverBg: string
+  success: string
+  successBg: string
+  successBorder: string
+  warning: string
+  warningBg: string
+  warningBorder: string
+  danger: string
+  dangerBg: string
+  dangerBorder: string
+  info: string
+  infoBg: string
+  infoBorder: string
+  neutral: string
+  neutralBg: string
+  neutralBorder: string
   alertDangerColor: string
   alertDangerBg: string
   alertDangerBorder: string
@@ -34,10 +52,18 @@ export interface ThemePalette {
   alertInfoColor: string
   alertInfoBg: string
   alertInfoBorder: string
+  chartOrders: string
+  chartRegistrations: string
+  chartCommission: string
+  chartNeutral: string
   loginGlow1: string
   loginGlow2: string
   bannerGlow: string
 }
+
+/** 全站字体栈：与 Ant Design token 共用，保证原生文本与组件字体一致 */
+export const FONT_FAMILY =
+  "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Helvetica Neue', Arial, sans-serif"
 
 /** 「墨海灰蓝」主题：亮色与暗色成对定义，作为 CSS 变量与 Ant Design token 的唯一来源 */
 export const PALETTES: Record<ThemeMode, ThemePalette> = {
@@ -49,30 +75,52 @@ export const PALETTES: Record<ThemeMode, ThemePalette> = {
     navActiveBg: '#e3edf9',
     primaryTint: '#edf3fa',
     primaryBorder: '#b9cde6',
-    bgLayout: '#f3f5f8',
+    bgLayout: '#f2f4f8',
+    bgSidebar: '#f8fafc',
+    bgHeader: '#ffffff',
     bgContainer: '#ffffff',
     bgElevated: '#ffffff',
-    border: '#e1e6ed',
-    borderStrong: '#ced7e2',
-    text: 'rgba(15, 23, 42, 0.88)',
-    textSecondary: 'rgba(15, 23, 42, 0.64)',
-    textTertiary: 'rgba(15, 23, 42, 0.45)',
+    border: '#e3e8ef',
+    borderStrong: '#cbd5e3',
+    text: 'rgba(15, 23, 42, 0.90)',
+    textSecondary: 'rgba(15, 23, 42, 0.68)',
+    textTertiary: 'rgba(15, 23, 42, 0.58)',
     fillHover: 'rgba(15, 23, 42, 0.05)',
     mask: 'rgba(15, 23, 42, 0.45)',
-    shadowCard: '0 1px 2px rgba(15, 23, 42, 0.04)',
-    shadowPop: '0 6px 16px rgba(15, 23, 42, 0.10)',
-    shadowAuth: '0 12px 40px rgba(15, 23, 42, 0.10)',
+    focusRing: 'rgba(36, 91, 158, 0.16)',
+    shadowCard: '0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03)',
+    shadowPop: '0 12px 32px rgba(15, 23, 42, 0.12)',
+    shadowAuth: '0 16px 48px rgba(15, 23, 42, 0.12)',
     nodeChildBg: '#e9edf3',
     nodeChildHoverBg: '#dfe5ee',
-    alertDangerColor: '#cf1322',
-    alertDangerBg: '#fff2f0',
-    alertDangerBorder: '#ffccc7',
-    alertWarningColor: '#d48806',
-    alertWarningBg: '#fffbe6',
-    alertWarningBorder: '#ffe58f',
+    success: '#15803d',
+    successBg: '#ecf7f0',
+    successBorder: '#c6e6d3',
+    warning: '#b45309',
+    warningBg: '#fdf6e7',
+    warningBorder: '#f3ddb3',
+    danger: '#b42318',
+    dangerBg: '#fdeeee',
+    dangerBorder: '#f4c9c5',
+    info: '#245b9e',
+    infoBg: '#edf3fa',
+    infoBorder: '#c6d7ec',
+    neutral: '#56657a',
+    neutralBg: '#f1f4f8',
+    neutralBorder: '#dee5ee',
+    alertDangerColor: '#b42318',
+    alertDangerBg: '#fdeeee',
+    alertDangerBorder: '#f4c9c5',
+    alertWarningColor: '#b45309',
+    alertWarningBg: '#fdf6e7',
+    alertWarningBorder: '#f3ddb3',
     alertInfoColor: '#245b9e',
     alertInfoBg: '#edf3fa',
-    alertInfoBorder: '#b9cde6',
+    alertInfoBorder: '#c6d7ec',
+    chartOrders: '#0f766e',
+    chartRegistrations: '#6d4cd8',
+    chartCommission: '#b45309',
+    chartNeutral: '#64748b',
     loginGlow1: 'rgba(36, 91, 158, 0.10)',
     loginGlow2: 'rgba(47, 109, 187, 0.10)',
     bannerGlow: 'rgba(36, 91, 158, 0.10)',
@@ -86,29 +134,51 @@ export const PALETTES: Record<ThemeMode, ThemePalette> = {
     primaryTint: 'rgba(122, 162, 247, 0.12)',
     primaryBorder: 'rgba(122, 162, 247, 0.45)',
     bgLayout: '#0f172a',
+    bgSidebar: '#0b1324',
+    bgHeader: '#121b2e',
     bgContainer: '#172033',
     bgElevated: '#202c42',
     border: '#2d3b54',
     borderStrong: '#3d4f6d',
-    text: 'rgba(226, 232, 240, 0.90)',
-    textSecondary: 'rgba(203, 213, 225, 0.68)',
-    textTertiary: 'rgba(148, 163, 184, 0.58)',
+    text: 'rgba(226, 232, 240, 0.92)',
+    textSecondary: 'rgba(203, 213, 225, 0.80)',
+    textTertiary: 'rgba(148, 163, 184, 0.72)',
     fillHover: 'rgba(148, 163, 184, 0.12)',
     mask: 'rgba(2, 6, 23, 0.65)',
+    focusRing: 'rgba(122, 162, 247, 0.22)',
     shadowCard: 'none',
-    shadowPop: '0 8px 24px rgba(2, 6, 23, 0.55)',
+    shadowPop: '0 12px 32px rgba(2, 6, 23, 0.60)',
     shadowAuth: '0 16px 48px rgba(2, 6, 23, 0.55)',
     nodeChildBg: '#1d283b',
     nodeChildHoverBg: '#27344b',
-    alertDangerColor: '#ff7875',
-    alertDangerBg: 'rgba(255, 77, 79, 0.12)',
-    alertDangerBorder: 'rgba(255, 77, 79, 0.35)',
-    alertWarningColor: '#ffd666',
-    alertWarningBg: 'rgba(250, 173, 20, 0.12)',
-    alertWarningBorder: 'rgba(250, 173, 20, 0.35)',
-    alertInfoColor: '#9ab8ff',
-    alertInfoBg: 'rgba(122, 162, 247, 0.12)',
-    alertInfoBorder: 'rgba(122, 162, 247, 0.40)',
+    success: '#4ade80',
+    successBg: 'rgba(74, 222, 128, 0.12)',
+    successBorder: 'rgba(74, 222, 128, 0.30)',
+    warning: '#fbbf24',
+    warningBg: 'rgba(251, 191, 36, 0.12)',
+    warningBorder: 'rgba(251, 191, 36, 0.30)',
+    danger: '#f87171',
+    dangerBg: 'rgba(248, 113, 113, 0.13)',
+    dangerBorder: 'rgba(248, 113, 113, 0.32)',
+    info: '#93b4f9',
+    infoBg: 'rgba(122, 162, 247, 0.14)',
+    infoBorder: 'rgba(122, 162, 247, 0.36)',
+    neutral: '#9aa8bb',
+    neutralBg: 'rgba(148, 163, 184, 0.12)',
+    neutralBorder: 'rgba(148, 163, 184, 0.28)',
+    alertDangerColor: '#f87171',
+    alertDangerBg: 'rgba(248, 113, 113, 0.13)',
+    alertDangerBorder: 'rgba(248, 113, 113, 0.32)',
+    alertWarningColor: '#fbbf24',
+    alertWarningBg: 'rgba(251, 191, 36, 0.12)',
+    alertWarningBorder: 'rgba(251, 191, 36, 0.30)',
+    alertInfoColor: '#93b4f9',
+    alertInfoBg: 'rgba(122, 162, 247, 0.14)',
+    alertInfoBorder: 'rgba(122, 162, 247, 0.36)',
+    chartOrders: '#2dd4bf',
+    chartRegistrations: '#a78bfa',
+    chartCommission: '#fbbf24',
+    chartNeutral: '#94a3b8',
     loginGlow1: 'rgba(122, 162, 247, 0.12)',
     loginGlow2: 'rgba(154, 184, 255, 0.08)',
     bannerGlow: 'rgba(122, 162, 247, 0.12)',
@@ -124,6 +194,8 @@ const CSS_VAR_MAP: Record<keyof ThemePalette, string> = {
   primaryTint: '--v2-primary-tint',
   primaryBorder: '--v2-primary-border',
   bgLayout: '--v2-bg-layout',
+  bgSidebar: '--v2-bg-sidebar',
+  bgHeader: '--v2-bg-header',
   bgContainer: '--v2-bg-container',
   bgElevated: '--v2-bg-elevated',
   border: '--v2-border',
@@ -133,11 +205,27 @@ const CSS_VAR_MAP: Record<keyof ThemePalette, string> = {
   textTertiary: '--v2-text-tertiary',
   fillHover: '--v2-fill-hover',
   mask: '--v2-mask',
+  focusRing: '--v2-focus-ring',
   shadowCard: '--v2-shadow-card',
   shadowPop: '--v2-shadow-pop',
   shadowAuth: '--v2-shadow-auth',
   nodeChildBg: '--v2-node-child-bg',
   nodeChildHoverBg: '--v2-node-child-hover-bg',
+  success: '--v2-success',
+  successBg: '--v2-success-bg',
+  successBorder: '--v2-success-border',
+  warning: '--v2-warning',
+  warningBg: '--v2-warning-bg',
+  warningBorder: '--v2-warning-border',
+  danger: '--v2-danger',
+  dangerBg: '--v2-danger-bg',
+  dangerBorder: '--v2-danger-border',
+  info: '--v2-info',
+  infoBg: '--v2-info-bg',
+  infoBorder: '--v2-info-border',
+  neutral: '--v2-neutral',
+  neutralBg: '--v2-neutral-bg',
+  neutralBorder: '--v2-neutral-border',
   alertDangerColor: '--v2-alert-danger-color',
   alertDangerBg: '--v2-alert-danger-bg',
   alertDangerBorder: '--v2-alert-danger-border',
@@ -147,6 +235,10 @@ const CSS_VAR_MAP: Record<keyof ThemePalette, string> = {
   alertInfoColor: '--v2-alert-info-color',
   alertInfoBg: '--v2-alert-info-bg',
   alertInfoBorder: '--v2-alert-info-border',
+  chartOrders: '--v2-chart-orders',
+  chartRegistrations: '--v2-chart-registrations',
+  chartCommission: '--v2-chart-commission',
+  chartNeutral: '--v2-chart-neutral',
   loginGlow1: '--v2-login-glow-1',
   loginGlow2: '--v2-login-glow-2',
   bannerGlow: '--v2-banner-glow',
@@ -174,6 +266,7 @@ export function getAntdTheme(mode: ThemeMode): ThemeConfig {
   return {
     algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
     token: {
+      fontFamily: FONT_FAMILY,
       colorPrimary: palette.primary,
       colorPrimaryHover: palette.primaryHover,
       colorPrimaryActive: palette.primaryActive,
@@ -185,10 +278,19 @@ export function getAntdTheme(mode: ThemeMode): ThemeConfig {
       colorLink: palette.primary,
       colorLinkHover: palette.primaryHover,
       colorLinkActive: palette.primaryActive,
-      // 状态蓝保持独立语义色，不随品牌主题色变化
-      colorInfo: mode === 'dark' ? '#4096ff' : '#1677ff',
-      colorInfoBg: mode === 'dark' ? 'rgba(64, 150, 255, 0.14)' : '#e6f4ff',
-      colorInfoBorder: mode === 'dark' ? 'rgba(64, 150, 255, 0.40)' : '#91caff',
+      // 语义色统一由主题 palette 派生，消除品牌蓝与 Ant Design 默认蓝的双轨
+      colorInfo: palette.info,
+      colorInfoBg: palette.infoBg,
+      colorInfoBorder: palette.infoBorder,
+      colorSuccess: palette.success,
+      colorSuccessBg: palette.successBg,
+      colorSuccessBorder: palette.successBorder,
+      colorWarning: palette.warning,
+      colorWarningBg: palette.warningBg,
+      colorWarningBorder: palette.warningBorder,
+      colorError: palette.danger,
+      colorErrorBg: palette.dangerBg,
+      colorErrorBorder: palette.dangerBorder,
       colorBgLayout: palette.bgLayout,
       colorBgContainer: palette.bgContainer,
       colorBgElevated: palette.bgElevated,
@@ -198,20 +300,41 @@ export function getAntdTheme(mode: ThemeMode): ThemeConfig {
       colorText: palette.text,
       colorTextSecondary: palette.textSecondary,
       colorTextTertiary: palette.textTertiary,
+      colorTextQuaternary: palette.textTertiary,
+      colorFillSecondary: palette.fillHover,
+      colorFillTertiary: mode === 'dark' ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.04)',
+      colorFillQuaternary: palette.fillHover,
       borderRadius: 8,
+      borderRadiusLG: 12,
+      borderRadiusSM: 6,
+      controlHeight: 34,
+      controlHeightSM: 26,
+      controlHeightLG: 40,
+      controlOutline: palette.focusRing,
+      controlOutlineWidth: 3,
+      boxShadowSecondary: palette.shadowPop,
       fontSize: 14,
+      wireframe: false,
     },
     components: {
       // 暗色主色较亮，主按钮改用深色文字以满足对比度
       Button: {
         primaryColor: palette.primaryContrast,
+        primaryShadow: 'none',
+        defaultShadow: 'none',
+        dangerShadow: 'none',
+        fontWeight: 500,
       },
       Card: {
         bodyPadding: 20,
         headerPadding: 20,
+        headerHeight: 52,
+        headerFontSize: 15,
       },
       Form: {
         itemMarginBottom: 16,
+        labelColor: palette.textSecondary,
+        labelFontSize: 13,
       },
       // 统一全站数据表格的密度与表头层次，消除页面级零散 padding 覆盖
       Table: {
@@ -225,8 +348,39 @@ export function getAntdTheme(mode: ThemeMode): ThemeConfig {
         headerBorderRadius: 0,
         headerBg: mode === 'dark' ? palette.bgElevated : palette.bgLayout,
         headerColor: palette.textSecondary,
+        headerSplitColor: 'transparent',
         rowHoverBg: palette.fillHover,
         borderColor: palette.border,
+      },
+      Input: {
+        activeShadow: `0 0 0 3px ${palette.focusRing}`,
+        hoverBorderColor: palette.primaryBorder,
+        activeBorderColor: palette.primary,
+      },
+      Select: {
+        optionSelectedBg: palette.primaryTint,
+        optionActiveBg: palette.fillHover,
+      },
+      Tabs: {
+        itemColor: palette.textSecondary,
+        itemHoverColor: palette.text,
+        itemActiveColor: palette.primary,
+        itemSelectedColor: palette.primary,
+        inkBarColor: palette.primary,
+        titleFontSize: 14,
+        horizontalItemGutter: 24,
+        horizontalItemPadding: '10px 0',
+      },
+      Tag: {
+        defaultBg: palette.bgLayout,
+        defaultColor: palette.textSecondary,
+      },
+      Segmented: {
+        trackBg: mode === 'dark' ? palette.bgLayout : palette.fillHover,
+        itemColor: palette.textSecondary,
+        itemHoverColor: palette.text,
+        itemSelectedBg: palette.bgContainer,
+        itemSelectedColor: palette.text,
       },
     },
   }

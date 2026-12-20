@@ -4,6 +4,7 @@ import { CheckCircleFilled, CloseCircleFilled, ReloadOutlined } from '@ant-desig
 import { fetchQueueSystemStatus, fetchQueueStats, fetchQueueWorkload } from '@/api/queue'
 import TableEmpty from '@/components/TableEmpty'
 import { errorMessage } from '@/lib/http'
+import { formatDate } from '@/lib/format'
 import type { QueueStats, QueueWorkloadItem, SystemStatus } from '@/types/api'
 
 const QUEUE_NAMES: Record<string, string> = {
@@ -74,37 +75,37 @@ export default function QueuePage() {
           <div className="v2-block">
             <div className="v2-block-header">
               <h3 className="v2-block-title">总览</h3>
-              <Button size="small" icon={<ReloadOutlined spin={loading} />} onClick={() => void load()}>
+              <Button
+                size="small"
+                icon={<ReloadOutlined spin={loading} />}
+                disabled={loading}
+                onClick={() => void load()}
+              >
                 刷新
               </Button>
             </div>
             <div className="v2-block-content v2-block-content-p0">
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                }}
-              >
-                <div style={{ padding: 20, borderRight: '1px solid var(--v2-border)', borderBottom: '1px solid var(--v2-border)' }}>
-                  <div>当前作业量</div>
-                  <div style={{ marginTop: 20, fontSize: 24 }}>{stats?.jobsPerMinute ?? 0}</div>
+              <div className="v2-queue-grid">
+                <div className="v2-queue-cell">
+                  <div className="v2-queue-label">当前作业量</div>
+                  <div className="v2-queue-value">{stats?.jobsPerMinute ?? 0}</div>
                 </div>
-                <div style={{ padding: 20, borderRight: '1px solid var(--v2-border)', borderBottom: '1px solid var(--v2-border)' }}>
-                  <div>近一小时处理量</div>
-                  <div style={{ marginTop: 20, fontSize: 24 }}>{stats?.recentJobs ?? 0}</div>
+                <div className="v2-queue-cell">
+                  <div className="v2-queue-label">近一小时处理量</div>
+                  <div className="v2-queue-value">{stats?.recentJobs ?? 0}</div>
                 </div>
-                <div style={{ padding: 20, borderRight: '1px solid var(--v2-border)', borderBottom: '1px solid var(--v2-border)' }}>
-                  <div>7日内报错数量</div>
-                  <div style={{ marginTop: 20, fontSize: 24 }}>{stats?.failedJobs ?? 0}</div>
+                <div className="v2-queue-cell">
+                  <div className="v2-queue-label">7 日内报错数量</div>
+                  <div className="v2-queue-value">{stats?.failedJobs ?? 0}</div>
                 </div>
-                <div style={{ padding: 20, borderBottom: '1px solid var(--v2-border)' }}>
-                  <div>状态</div>
-                  <div style={{ marginTop: 20, fontSize: 24 }}>
-                    {running ? '运行中' : '未启动'}{' '}
+                <div className="v2-queue-cell">
+                  <div className="v2-queue-label">状态</div>
+                  <div className="v2-queue-value">
+                    {running ? '运行中' : '未启动'}
                     {running ? (
-                      <CheckCircleFilled style={{ color: '#52c41a', fontSize: 18 }} />
+                      <CheckCircleFilled className="v2-queue-value-icon is-ok" />
                     ) : (
-                      <CloseCircleFilled style={{ color: '#ff4d4f', fontSize: 18 }} />
+                      <CloseCircleFilled className="v2-queue-value-icon is-bad" />
                     )}
                   </div>
                 </div>
@@ -130,11 +131,11 @@ export default function QueuePage() {
                       <div>
                         <Typography.Text strong>{QUEUE_NAMES[name] || name}</Typography.Text>
                         {queue.split_queues?.length ? (
-                          <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                          <span className="v2-cell-sub">
                             {queue.split_queues
                               .map((item) => `${item.name}: ${item.length}`)
                               .join(' · ')}
-                          </Typography.Text>
+                          </span>
                         ) : null}
                       </div>
                     ),
@@ -143,11 +144,13 @@ export default function QueuePage() {
                     title: '作业量（进程）',
                     dataIndex: 'processes',
                     width: 180,
+                    align: 'right',
                   },
                   {
                     title: '任务量（待处理）',
                     dataIndex: 'length',
                     width: 180,
+                    align: 'right',
                   },
                   {
                     title: '占用时间',
@@ -158,24 +161,14 @@ export default function QueuePage() {
                   },
                 ]}
               />
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '4px 24px',
-                  padding: '12px 20px',
-                  color: 'var(--v2-text-tertiary)',
-                  fontSize: 12,
-                  borderTop: '1px solid var(--v2-border)',
-                }}
-              >
-                <span>Horizon 进程：{stats?.processes ?? 0}</span>
-                <span>暂停的主进程：{stats?.pausedMasters ?? 0}</span>
-                <span>调度器：{systemStatus?.schedule ? '正常' : '未运行'}</span>
+              <div className="v2-queue-meta">
+                <span>Horizon 进程 {stats?.processes ?? 0}</span>
+                <span>暂停的主进程 {stats?.pausedMasters ?? 0}</span>
+                <span>调度器 {systemStatus?.schedule ? '正常' : '未运行'}</span>
                 <span>
-                  调度器最后执行：
+                  最后执行{' '}
                   {systemStatus?.schedule_last_runtime
-                    ? new Date(Number(systemStatus.schedule_last_runtime) * 1000).toLocaleString('zh-CN')
+                    ? formatDate(Number(systemStatus.schedule_last_runtime))
                     : '—'}
                 </span>
                 <span>每 30 秒自动刷新</span>

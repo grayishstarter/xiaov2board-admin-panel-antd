@@ -165,3 +165,11 @@ export const navItems = navGroups.flatMap((group) => group.items)
 export function findNavItem(pathname: string): NavItem | undefined {
   return navItems.find((item) => pathname === item.path || pathname.startsWith(`${item.path}/`))
 }
+
+/** 当前页面所属分组名，用于顶栏面包屑层级 */
+export function findNavGroupLabel(pathname: string): string {
+  const group = navGroups.find((entry) =>
+    entry.items.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`)),
+  )
+  return group?.label || ''
+}

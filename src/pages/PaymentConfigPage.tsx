@@ -13,7 +13,6 @@ import {
   Skeleton,
   Switch,
   Table,
-  Tag,
   Typography,
   type TableColumnsType,
 } from 'antd'
@@ -37,6 +36,8 @@ import {
 } from '@/api/settings'
 import { errorMessage } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
+import RowActions from '@/components/RowActions'
+import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
 import { formatMoney } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
@@ -319,31 +320,36 @@ export default function PaymentConfigPage() {
     {
       title: 'ID',
       dataIndex: 'id',
-      width: 90,
+      width: 84,
       render: (value: number) => (
         <Flex align="center" gap={6}>
           <HolderOutlined aria-hidden="true" style={{ color: 'var(--v2-text-tertiary)', cursor: 'grab' }} />
-          <Typography.Text type="secondary">{value}</Typography.Text>
+          <span className="v2-id-text">{value}</span>
         </Flex>
       ),
     },
-    { title: '名称', dataIndex: 'name', width: 160 },
+    { title: '名称', dataIndex: 'name', width: 140 },
     {
       title: '网关',
       dataIndex: 'payment',
-      width: 140,
-      render: (value: string) => <Tag color="blue">{value}</Tag>,
+      width: 128,
+      render: (value: string) => (
+        <StatusTag tone="neutral" dot={false} className="v2-mono">
+          {value}
+        </StatusTag>
+      ),
     },
     {
       title: '手续费',
       key: 'fee',
-      width: 140,
+      width: 132,
+      align: 'right',
       render: (_, payment) => (
         <div>
-          <div>{formatMoney(payment.handling_fee_fixed)}</div>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          <span className="v2-num-cell">{formatMoney(payment.handling_fee_fixed)}</span>
+          <span className="v2-cell-sub">
             {payment.handling_fee_percent ? `${payment.handling_fee_percent}%` : '无百分比'}
-          </Typography.Text>
+          </span>
         </div>
       ),
     },
@@ -354,10 +360,10 @@ export default function PaymentConfigPage() {
         const key = String(payment.id)
         const copied = copiedKey === key
         return (
-          <Flex align="center" gap={4} style={{ maxWidth: 300 }}>
-            <Typography.Text code ellipsis style={{ fontSize: 12, flex: 1 }}>
+          <Flex align="center" gap={4} style={{ maxWidth: 320 }}>
+            <span className="v2-code-chip" title={url || undefined}>
               {url || '—'}
-            </Typography.Text>
+            </span>
             {url ? (
               <Button
                 type="text"
@@ -381,7 +387,7 @@ export default function PaymentConfigPage() {
     {
       title: '状态',
       key: 'enable',
-      width: 80,
+      width: 72,
       render: (_, payment) => (
         <Switch
           size="small"
@@ -394,18 +400,22 @@ export default function PaymentConfigPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 68,
       align: 'right',
       fixed: 'right',
       render: (_, payment) => (
-        <Flex gap={4} justify="flex-end">
-          <Button size="small" icon={<EditOutlined />} onClick={() => void openEdit(payment)}>
-            编辑
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(payment)}>
-            删除
-          </Button>
-        </Flex>
+        <RowActions
+          items={[
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { type: 'divider' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]}
+          onAction={(key) => {
+            if (key === 'edit') void openEdit(payment)
+            if (key === 'delete') remove(payment)
+          }}
+          label={`${payment.name} 更多操作`}
+        />
       ),
     },
   ]
@@ -418,7 +428,7 @@ export default function PaymentConfigPage() {
 
       <div className="v2-block">
         <div className="v2-block-toolbar">
-          <Button icon={<PlusOutlined />} onClick={() => void openCreate()}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => void openCreate()}>
             添加支付方式
           </Button>
           <div className="v2-block-toolbar-right">

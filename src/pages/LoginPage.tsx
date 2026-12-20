@@ -195,7 +195,12 @@ export default function LoginPage() {
                     onError={() => setLogoFailed(true)}
                   />
                 ) : (
-                  runtime.title || 'V2Board'
+                  <>
+                    <span className="v2-brand-mark v2-auth-mark" aria-hidden="true">
+                      {(runtime.title || 'V2Board').trim().charAt(0).toUpperCase()}
+                    </span>
+                    <span>{runtime.title || 'V2Board'}</span>
+                  </>
                 )}
               </span>
               <p className="v2-auth-sub">登录到管理中心</p>
@@ -254,7 +259,7 @@ export default function LoginPage() {
                 loading={auth.loading}
                 icon={<LoginOutlined />}
               >
-                登入
+                登录
               </Button>
             </Form>
           </div>

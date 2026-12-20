@@ -2,17 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   App as AntdApp,
   Button,
-  Flex,
   Form,
   Input,
   Modal,
   Select,
   Table,
-  Tag,
   Typography,
   type TableColumnsType,
 } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import RowActions from '@/components/RowActions'
+import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
 import { dropRoute, fetchRoutes, saveRoute } from '@/api/nodes'
 import { errorMessage } from '@/lib/http'
@@ -149,36 +149,45 @@ export default function ServerRoutesPage() {
     {
       title: 'ID',
       dataIndex: 'id',
-      width: 90,
-      render: (value: number) => <Typography.Text type="secondary">#{value}</Typography.Text>,
+      width: 72,
+      render: (value: number) => <span className="v2-id-text">#{value}</span>,
     },
     { title: '备注', dataIndex: 'remarks' },
     {
       title: '匹配数量',
       key: 'matchCount',
-      width: 120,
-      render: (_, route) => <Tag>{matchCount(route)}</Tag>,
+      width: 96,
+      align: 'right',
+      render: (_, route) => <span className="v2-num-cell">{matchCount(route)}</span>,
     },
     {
       title: '动作',
       dataIndex: 'action',
-      width: 220,
-      render: (value: string) => <Tag color="blue">{ACTION_LABELS[value] || value}</Tag>,
+      width: 230,
+      render: (value: string) => (
+        <StatusTag tone="neutral" dot={false}>
+          {ACTION_LABELS[value] || value}
+        </StatusTag>
+      ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 68,
       align: 'right',
       render: (_, route) => (
-        <Flex gap={4} justify="flex-end">
-          <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(route)}>
-            编辑
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(route)}>
-            删除
-          </Button>
-        </Flex>
+        <RowActions
+          items={[
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { type: 'divider' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]}
+          onAction={(key) => {
+            if (key === 'edit') openEdit(route)
+            if (key === 'delete') remove(route)
+          }}
+          label={`${route.remarks} 更多操作`}
+        />
       ),
     },
   ]
@@ -187,7 +196,7 @@ export default function ServerRoutesPage() {
     <div>
       <div className="v2-block">
         <div className="v2-block-toolbar">
-          <Button icon={<PlusOutlined />} onClick={openCreate}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             创建路由
           </Button>
           <div className="v2-block-toolbar-right">

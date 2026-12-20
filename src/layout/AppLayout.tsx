@@ -4,6 +4,7 @@ import { App as AntdApp, Dropdown, Tooltip, type MenuProps } from 'antd'
 import {
   SunOutlined,
   DownOutlined,
+  InfoCircleOutlined,
   LogoutOutlined,
   MenuOutlined,
   MoonOutlined,
@@ -12,19 +13,25 @@ import {
 import { useAuth } from '@/auth/AuthContext'
 import { useThemeMode } from '@/theme/ThemeContext'
 import { getRuntimeConfig, isRuntimeConfigured } from '@/lib/runtime'
-import { findNavItem, navGroups } from './nav'
+import { findNavGroupLabel, findNavItem, navGroups } from './nav'
 
 export default function AppLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const { message } = AntdApp.useApp()
   const { mode, toggle } = useThemeMode()
-  const { email, logout } = useAuth()
+  const { email, displayName, logout } = useAuth()
   const runtime = getRuntimeConfig()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [logoFailed, setLogoFailed] = useState(false)
 
   const current = findNavItem(location.pathname)
   const pageTitle = current?.title || '控制台'
+  const groupLabel = findNavGroupLabel(location.pathname)
+  const brandLetter = (runtime.title || 'V').trim().charAt(0).toUpperCase()
+  const showLogo = Boolean(runtime.logo) && !logoFailed
+  const accountName = displayName || email || '管理员'
+  const avatarLetter = (accountName || 'A').trim().charAt(0).toUpperCase()
 
   useEffect(() => {
     document.title = `${pageTitle} - ${runtime.title}`
@@ -64,11 +71,17 @@ export default function AppLayout() {
       label: email || '管理员',
       disabled: true,
     },
+    {
+      key: 'version',
+      icon: <InfoCircleOutlined />,
+      label: `版本 v${runtime.version || '1.7.5'}`,
+      disabled: true,
+    },
     { type: 'divider' },
     {
       key: 'logout',
       icon: <LogoutOutlined />,
-      label: '登出',
+      label: '退出登录',
     },
   ]
 
@@ -91,7 +104,21 @@ export default function AppLayout() {
       </a>
       <nav id="sidebar" aria-label="后台导航">
         <div className="v2-sidebar-brand">
-          <span className="v2-sidebar-title">{runtime.title}</span>
+          {showLogo ? (
+            <img
+              className="v2-sidebar-logo"
+              src={runtime.logo || ''}
+              alt={runtime.title}
+              onError={() => setLogoFailed(true)}
+            />
+          ) : (
+            <>
+              <span className="v2-brand-mark" aria-hidden="true">
+                {brandLetter}
+              </span>
+              <span className="v2-sidebar-title">{runtime.title}</span>
+            </>
+          )}
         </div>
         <div className="v2-sidebar-content">
           <ul className="v2-nav-main">
@@ -117,9 +144,6 @@ export default function AppLayout() {
             ))}
           </ul>
         </div>
-        <div className="v2-copyright">
-          {runtime.title} v{runtime.version || '1.7.5'}
-        </div>
       </nav>
 
       <button
@@ -142,14 +166,32 @@ export default function AppLayout() {
             <MenuOutlined />
           </button>
 
-          <h1 className="v2-container-title">{pageTitle}</h1>
+          <div className="v2-container-heading">
+            {groupLabel ? <span className="v2-container-group">{groupLabel}</span> : null}
+            {groupLabel ? (
+              <span className="v2-container-slash" aria-hidden="true">
+                /
+              </span>
+            ) : null}
+            <h1 className="v2-container-title">{pageTitle}</h1>
+          </div>
 
           <div className="v2-header-actions">
-            <Tooltip title={mode === 'dark' ? '当前为深色模式，点击切换为浅色模式' : '当前为浅色模式，点击切换为深色模式'}>
+            <Tooltip
+              title={
+                mode === 'dark'
+                  ? '当前为深色模式，点击切换到浅色模式'
+                  : '当前为浅色模式，点击切换到深色模式'
+              }
+            >
               <button
                 type="button"
                 className="v2-header-btn"
-                aria-label="切换深浅色"
+                aria-label={
+                  mode === 'dark'
+                    ? '当前为深色模式，点击切换到浅色模式'
+                    : '当前为浅色模式，点击切换到深色模式'
+                }
                 onClick={toggle}
               >
                 {mode === 'dark' ? <MoonOutlined /> : <SunOutlined />}
@@ -167,8 +209,10 @@ export default function AppLayout() {
               }}
             >
               <button type="button" className="v2-header-btn v2-user-btn">
-                <UserOutlined />
-                <span className="v2-user-email">{email || '管理员'}</span>
+                <span className="v2-user-avatar" aria-hidden="true">
+                  {avatarLetter}
+                </span>
+                <span className="v2-user-name">{accountName}</span>
                 <DownOutlined style={{ fontSize: 10 }} />
               </button>
             </Dropdown>

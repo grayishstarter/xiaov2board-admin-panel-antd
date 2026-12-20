@@ -231,19 +231,7 @@ export default function SystemConfigPage() {
     label: (
       <span>
         {item.label}
-        {dirtyTabs.has(item.key) ? (
-          <span
-            style={{
-              display: 'inline-block',
-              width: 6,
-              height: 6,
-              marginLeft: 6,
-              borderRadius: '50%',
-              background: '#faad14',
-              verticalAlign: 'middle',
-            }}
-          />
-        ) : null}
+        {dirtyTabs.has(item.key) ? <span className="v2-dirty-dot" aria-label="有未保存修改" /> : null}
       </span>
     ),
     children: <div>{renderTabContent(item.key)}</div>,
@@ -309,9 +297,8 @@ export default function SystemConfigPage() {
                 )
               }}
               items={tabs}
-              size="large"
               destroyOnHidden={false}
-              tabBarStyle={{ margin: 0, padding: '0 20px' }}
+              tabBarStyle={{ margin: 0, padding: '0 16px' }}
             />
           </div>
         </Form>

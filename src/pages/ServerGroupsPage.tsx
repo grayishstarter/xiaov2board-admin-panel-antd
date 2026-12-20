@@ -2,16 +2,22 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   App as AntdApp,
   Button,
-  Flex,
   Form,
   Input,
   Modal,
   Table,
-  Tag,
   Typography,
   type TableColumnsType,
 } from 'antd'
-import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import {
+  ClusterOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  UserOutlined,
+} from '@ant-design/icons'
+import RowActions from '@/components/RowActions'
 import TableEmpty from '@/components/TableEmpty'
 import { dropGroup, fetchGroups, saveGroup } from '@/api/nodes'
 import { errorMessage } from '@/lib/http'
@@ -93,44 +99,58 @@ export default function ServerGroupsPage() {
     {
       title: '组 ID',
       dataIndex: 'id',
-      width: 90,
-      render: (value: number) => <Typography.Text type="secondary">#{value}</Typography.Text>,
+      width: 80,
+      render: (value: number) => <span className="v2-id-text">#{value}</span>,
     },
     {
       title: '组名称',
       dataIndex: 'name',
-      render: (value: string) => (
-        <Tag color="blue" style={{ fontSize: 13 }}>
-          {value}
-        </Tag>
-      ),
+      render: (value: string) => <Typography.Text strong>{value}</Typography.Text>,
     },
     {
       title: '用户数量',
       dataIndex: 'user_count',
-      width: 120,
-      render: (value?: number) => value ?? '—',
+      width: 108,
+      render: (value?: number) => (
+        <span
+          className="v2-num-cell"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+        >
+          <UserOutlined /> {value ?? '—'}
+        </span>
+      ),
     },
     {
       title: '节点数量',
       dataIndex: 'server_count',
-      width: 120,
-      render: (value?: number) => value ?? '—',
+      width: 108,
+      render: (value?: number) => (
+        <span
+          className="v2-num-cell"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+        >
+          <ClusterOutlined /> {value ?? '—'}
+        </span>
+      ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 68,
       align: 'right',
       render: (_, group) => (
-        <Flex gap={4} justify="flex-end">
-          <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(group)}>
-            编辑
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(group)}>
-            删除
-          </Button>
-        </Flex>
+        <RowActions
+          items={[
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { type: 'divider' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]}
+          onAction={(key) => {
+            if (key === 'edit') openEdit(group)
+            if (key === 'delete') remove(group)
+          }}
+          label={`${group.name} 更多操作`}
+        />
       ),
     },
   ]
@@ -139,7 +159,7 @@ export default function ServerGroupsPage() {
     <div>
       <div className="v2-block">
         <div className="v2-block-toolbar">
-          <Button icon={<PlusOutlined />} onClick={openCreate}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             添加权限组
           </Button>
           <div className="v2-block-toolbar-right">

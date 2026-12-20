@@ -57,3 +57,15 @@
 - 保留结构/流程对齐成果（工具栏 + 表格、仪表盘区块、系统配置设置行、主题横幅、订阅表格等）；
 - 视觉恢复为 Ant Design 6.7.4 现代风格：默认主色 #1677ff、圆角 8px、现代侧边栏/顶栏/卡片/提示/登录页，不再使用原版旧配色与等宽表格字体。
 - 已重新构建并部署到本机测试面板。
+
+## 阶段 7：设计系统与 SaaS 质感优化（2026-12-20）
+- ✅ 方案沉淀：`.claude/optimization-plan.md` 与 `docs/DESIGN_SYSTEM.md`
+- ✅ 设计 token：补齐语义状态色、壳层色、聚焦环、图表色；Ant Design 组件 token 扩展至 Button/Card/Form/Table/Input/Select/Tabs/Tag/Segmented；统一圆角 6/8/12、控件高度 34、字体栈与等宽数字
+- ✅ 共享组件：新增 `StatusTag` 与 `RowActions`，所有列表页行操作统一为 `⋯` 菜单，状态统一为语义胶囊标签
+- ✅ 壳层：侧栏品牌标/logo 支持、顶栏分组面包屑、用户头像首字、版本移入用户菜单；登录页品牌标；移除旧版权行
+- ✅ 列表页：用户表格合并订阅/权限组并压缩至 1440px 免横向滚动；节点 ID 使用协议色标签（悬停提示协议名），节点名称保持单行；工单主题可点击、工具栏改 Segmented；订单号改等宽链接；支付通知地址改等宽胶囊
+- ✅ 页面：仪表盘指标卡/待办/快捷入口/汇总条重构；队列监控语义化重写；主题配置移除 V2board 外链提示；系统配置 Tab 密度调整
+- ✅ 格式化：`formatDate` 统一 dayjs 输出；`formatMoney` 读取运行时货币符号；图表网格色、状态图标色全部 token 化
+- ✅ 抽屉宽度：新增 `useResponsiveDrawerSize`，全部 5 个右侧抽屉由 35% 改为断点固定宽度（筛选 400/420/440，表单与详情 480/520/560，移动端 100%）；侧栏品牌区整体居中
+- ✅ 验证：`npm run typecheck` 通过；`npx antd lint src --format json` 0 问题；`npm run build`、`npm run pack:legacy` 通过；Playwright 对 25 个页面场景完成改前/改后截图对比
+- ✅ 已构建并部署到本机测试面板（直接覆盖 `public/assets/admin/`），部署前资源已备份到 `.claude/deploy-backups/`

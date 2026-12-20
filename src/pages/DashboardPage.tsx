@@ -12,7 +12,6 @@ import {
   Segmented,
   Skeleton,
   Space,
-  Tag,
   theme,
   Typography,
 } from 'antd'
@@ -20,12 +19,15 @@ import {
   ArrowDownOutlined,
   ArrowUpOutlined,
   BarChartOutlined,
+  ClusterOutlined,
+  CustomerServiceOutlined,
   DollarOutlined,
   EyeOutlined,
   FileTextOutlined,
   FundOutlined,
   ReloadOutlined,
   TeamOutlined,
+  UnorderedListOutlined,
   UserAddOutlined,
   WalletOutlined,
   WarningOutlined,
@@ -47,7 +49,14 @@ import {
   fetchUserTodayRank,
 } from '@/api/dashboard'
 import { protocolLabel } from '@/lib/constants'
-import { formatCompactMoney, formatCompactNumber, formatPercent } from '@/lib/format'
+import {
+  formatCompactMoney,
+  formatCompactNumber,
+  formatPercent,
+  getCurrencySymbol,
+  setCurrencySymbol,
+} from '@/lib/format'
+import StatusTag, { type StatusTone } from '@/components/StatusTag'
 import type {
   DashboardOverview,
   ServerRank,
@@ -84,49 +93,31 @@ function DeltaBadge({ delta }: { delta: number | null }) {
   if (delta === null) return null
   const positive = delta > 0
   const negative = delta < 0
+  const toneClass = positive
+    ? 'v2-delta-success'
+    : negative
+      ? 'v2-delta-danger'
+      : 'v2-delta-neutral'
   return (
-    <Tag
-      color={positive ? 'success' : negative ? 'error' : 'default'}
-      style={{ marginInlineEnd: 0, borderRadius: 999, fontSize: 11 }}
-      icon={positive ? <ArrowUpOutlined /> : negative ? <ArrowDownOutlined /> : undefined}
-    >
+    <span className={`v2-delta ${toneClass}`}>
+      {positive ? <ArrowUpOutlined /> : negative ? <ArrowDownOutlined /> : null}
       {formatPercent(delta)}
-    </Tag>
+    </span>
   )
 }
 
 function StatCard({ stat }: { stat: StatCardData }) {
-  const { token } = theme.useToken()
   return (
     <Card styles={{ body: { padding: 16 } }}>
       <Flex align="flex-start" justify="space-between" gap={8}>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {stat.label}
-        </Typography.Text>
-        <div
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-            display: 'grid',
-            placeItems: 'center',
-            background: token.colorFillTertiary,
-            color: token.colorTextSecondary,
-            flexShrink: 0,
-          }}
-        >
-          {stat.icon}
-        </div>
+        <span className="v2-metric-label">{stat.label}</span>
+        <span className="v2-metric-icon">{stat.icon}</span>
       </Flex>
-      <div style={{ fontSize: 26, fontWeight: 600, marginTop: 6, lineHeight: 1.25 }}>
-        {stat.value}
-      </div>
-      <Flex align="center" gap={6} wrap style={{ marginTop: 8, fontSize: 12 }}>
+      <div className="v2-metric-value">{stat.value}</div>
+      <div className="v2-metric-foot">
         <DeltaBadge delta={stat.delta} />
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {stat.hint}
-        </Typography.Text>
-      </Flex>
+        <span>{stat.hint}</span>
+      </div>
     </Card>
   )
 }
@@ -206,6 +197,7 @@ function RankList({
                         percent={Math.max((item.value / max) * 100, 3)}
                         showInfo={false}
                         size="small"
+                        strokeColor={token.colorPrimary}
                         style={{ flex: 1, margin: 0 }}
                       />
                       {item.meta ? (
@@ -292,7 +284,6 @@ function DashboardSkeleton() {
 export default function DashboardPage() {
   const navigate = useNavigate()
   const { mode } = useThemeMode()
-  const { token } = theme.useToken()
 
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
   const [trend, setTrend] = useState<StatPoint[]>([])
@@ -300,7 +291,7 @@ export default function DashboardPage() {
   const [serverLastRank, setServerLastRank] = useState<ServerRank[]>([])
   const [userRank, setUserRank] = useState<UserRank[]>([])
   const [userLastRank, setUserLastRank] = useState<UserRank[]>([])
-  const [currencySymbol, setCurrencySymbol] = useState('¥')
+  const [currencySymbol, setCurrencySymbolState] = useState(getCurrencySymbol)
   const [queueStatus, setQueueStatus] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -340,7 +331,10 @@ export default function DashboardPage() {
     if (userLastResult.status === 'fulfilled') setUserLastRank(userLastResult.value ?? [])
     if (siteResult.status === 'fulfilled') {
       const symbol = siteResult.value?.site?.currency_symbol
-      if (typeof symbol === 'string' && symbol.trim()) setCurrencySymbol(symbol.trim())
+      if (typeof symbol === 'string' && symbol.trim()) {
+        setCurrencySymbol(symbol.trim())
+        setCurrencySymbolState(symbol.trim())
+      }
     }
     setQueueStatus(
       queueMonitorResult.status === 'fulfilled' ? queueMonitorResult.value : null,
@@ -537,26 +531,18 @@ export default function DashboardPage() {
     : `${total.toLocaleString('zh-CN')}${metric === 'registrations' ? ' 人' : ' 笔'}`
 
   const palette = getPalette(mode)
-  const chartToneMap: Record<Metric, string> = mode === 'dark'
-    ? {
-        revenue: palette.primary,
-        orders: '#2dd4bf',
-        registrations: '#a78bfa',
-        commission: '#fbbf24',
-        commissionCount: '#94a3b8',
-      }
-    : {
-        revenue: palette.primary,
-        orders: '#0e9384',
-        registrations: '#7a5af8',
-        commission: '#b54708',
-        commissionCount: '#667085',
-      }
+  const chartToneMap: Record<Metric, string> = {
+    revenue: palette.primary,
+    orders: palette.chartOrders,
+    registrations: palette.chartRegistrations,
+    commission: palette.chartCommission,
+    commissionCount: palette.chartNeutral,
+  }
 
   const chartOption: EChartsOption = useMemo(() => {
     const chartTone = chartToneMap[metric]
     const axisColor = palette.textSecondary
-    const gridColor = mode === 'dark' ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.07)'
+    const gridColor = palette.border
     const tooltipBg = palette.bgElevated
     const tooltipBorder = palette.borderStrong
     const tooltipText = palette.text
@@ -669,13 +655,20 @@ export default function DashboardPage() {
     ['monthIncome', 'lastMonthIncome', 'lastPayout', 'monthRegister'].includes(stat.key),
   )
 
-  const todoRows = [
+  const todoRows: Array<{
+    key: string
+    label: string
+    detail: string
+    value: string
+    tone: StatusTone
+    to: string
+  }> = [
     {
       key: 'queue',
       label: '队列服务',
       detail: queueIssue ? '运行异常，可能影响订单与邮件' : '运行正常',
       value: queueIssue ? '异常' : '正常',
-      color: queueIssue ? 'error' : 'success',
+      tone: queueIssue ? 'danger' : 'success',
       to: '/queue',
     },
     ...(overview?.ticket_pending_total
@@ -685,7 +678,7 @@ export default function DashboardPage() {
             label: '待处理工单',
             detail: '需要尽快回复用户',
             value: `${overview.ticket_pending_total} 条`,
-            color: 'warning',
+            tone: 'warning' as StatusTone,
             to: '/tickets',
           },
         ]
@@ -697,11 +690,18 @@ export default function DashboardPage() {
             label: '待确认佣金',
             detail: '确认后才会进入发放流程',
             value: `${overview.commission_pending_total} 笔`,
-            color: 'processing',
+            tone: 'info' as StatusTone,
             to: '/orders?commissionPending=1',
           },
         ]
       : []),
+  ]
+
+  const quickLinks = [
+    { label: '用户管理', icon: <TeamOutlined />, to: '/users' },
+    { label: '订单管理', icon: <UnorderedListOutlined />, to: '/orders' },
+    { label: '工单管理', icon: <CustomerServiceOutlined />, to: '/tickets' },
+    { label: '节点管理', icon: <ClusterOutlined />, to: '/nodes' },
   ]
 
   return (
@@ -724,9 +724,9 @@ export default function DashboardPage() {
             <Col xs={24} xl={16}>
               <Card title="趋势概览" style={{ height: '100%' }}>
                 <Flex align="center" justify="space-between" wrap gap={8}>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  <span className="v2-section-desc" style={{ marginTop: 0 }}>
                     最近 {chartData.dates.length} 个统计日，合计 {totalLabel}
-                  </Typography.Text>
+                  </span>
                   <div style={{ maxWidth: '100%', overflowX: 'auto', paddingBottom: 2 }}>
                     <Segmented
                       value={metric}
@@ -738,93 +738,94 @@ export default function DashboardPage() {
                 <ReactEChartsCore
                   echarts={echarts}
                   option={chartOption}
-                  style={{ height: 300, width: '100%' }}
+                  style={{ height: 320, width: '100%' }}
                   notMerge
                   lazyUpdate
                 />
               </Card>
             </Col>
             <Col xs={24} xl={8}>
-              <Card
-                title="运营待办"
-                extra={
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    点击直达对应页面
-                  </Typography.Text>
-                }
-                style={{ height: '100%' }}
-              >
-                <Space orientation="vertical" style={{ width: '100%' }} size={10}>
-                  {todoRows.map((row) => (
-                    <Card
-                      key={row.key}
-                      size="small"
-                      hoverable
-                      onClick={() => navigate(row.to)}
-                      styles={{ body: { padding: 12 } }}
-                    >
-                      <Flex align="center" gap={10}>
-                        <Tag color={row.color} style={{ marginInlineEnd: 0 }}>
-                          {row.value}
-                        </Tag>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <Typography.Text strong style={{ fontSize: 13, display: 'block' }}>
-                            {row.label}
-                          </Typography.Text>
-                          <Typography.Text type="secondary" ellipsis style={{ fontSize: 12 }}>
-                            {row.detail}
-                          </Typography.Text>
-                        </div>
-                        {row.key === 'queue' && queueIssue ? (
-                          <WarningOutlined style={{ color: token.colorError }} />
-                        ) : (
-                          <BarChartOutlined style={{ color: token.colorTextTertiary }} />
-                        )}
-                      </Flex>
-                    </Card>
-                  ))}
-                  {todoRows.length === 1 && !queueIssue ? (
-                    <Empty
-                      image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description="当前没有待处理事项"
-                      style={{ marginBlock: 24 }}
-                    />
-                  ) : null}
-                </Space>
-              </Card>
+              <Flex vertical gap={16} style={{ height: '100%' }}>
+                <Card
+                  title="运营待办"
+                  extra={
+                    <span className="v2-section-desc" style={{ marginTop: 0 }}>
+                      点击直达对应页面
+                    </span>
+                  }
+                  style={{ flex: 1 }}
+                >
+                  <div className="v2-todo-list">
+                    {todoRows.map((row) => (
+                      <Card
+                        key={row.key}
+                        size="small"
+                        hoverable
+                        className="v2-todo-card"
+                        onClick={() => navigate(row.to)}
+                        styles={{ body: { padding: 12 } }}
+                      >
+                        <Flex align="center" gap={10}>
+                          <StatusTag tone={row.tone}>{row.value}</StatusTag>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <span className="v2-todo-label">{row.label}</span>
+                            <span className="v2-todo-detail">{row.detail}</span>
+                          </div>
+                          {row.key === 'queue' && queueIssue ? (
+                            <WarningOutlined style={{ color: 'var(--v2-danger)' }} />
+                          ) : (
+                            <BarChartOutlined style={{ color: 'var(--v2-text-tertiary)' }} />
+                          )}
+                        </Flex>
+                      </Card>
+                    ))}
+                    {todoRows.length === 1 && !queueIssue ? (
+                      <Empty
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        description="当前没有待处理事项"
+                        style={{ marginBlock: 24 }}
+                      />
+                    ) : null}
+                  </div>
+                </Card>
+                <Card
+                  title="快捷入口"
+                  extra={
+                    <span className="v2-section-desc" style={{ marginTop: 0 }}>
+                      常用管理页面
+                    </span>
+                  }
+                >
+                  <div className="v2-quick-grid">
+                    {quickLinks.map((link) => (
+                      <button
+                        key={link.to}
+                        type="button"
+                        className="v2-quick-link"
+                        onClick={() => navigate(link.to)}
+                      >
+                        <span className="v2-quick-icon">{link.icon}</span>
+                        {link.label}
+                      </button>
+                    ))}
+                  </div>
+                </Card>
+              </Flex>
             </Col>
           </Row>
 
-          <Card style={{ marginTop: 16, overflow: 'hidden' }} styles={{ body: { padding: 0 } }}>
-            <Row>
-              {secondaryStats.map((stat, index) => (
-                <Col key={stat.key} xs={12} sm={12} md={6}>
-                  <div
-                    style={{
-                      height: '100%',
-                      padding: 16,
-                      borderInlineEnd:
-                        index < secondaryStats.length - 1
-                          ? `1px solid ${token.colorBorderSecondary}`
-                          : undefined,
-                      borderBottom: `1px solid ${token.colorBorderSecondary}`,
-                    }}
-                  >
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {stat.label}
-                    </Typography.Text>
-                    <div style={{ fontSize: 20, fontWeight: 600, marginTop: 4 }}>{stat.value}</div>
-                    <Flex align="center" gap={6} wrap style={{ marginTop: 6, fontSize: 12 }}>
-                      <DeltaBadge delta={stat.delta} />
-                      <Typography.Text type="secondary" style={{ fontSize: 11 }} ellipsis>
-                        {stat.hint}
-                      </Typography.Text>
-                    </Flex>
-                  </div>
-                </Col>
-              ))}
-            </Row>
-          </Card>
+          <div className="v2-block v2-kpi-strip" style={{ marginTop: 16 }}>
+            {secondaryStats.map((stat) => (
+              <div key={stat.key} className="v2-kpi-cell">
+                <div className="v2-kpi-label">{stat.label}</div>
+                <div className="v2-kpi-value">{stat.value}</div>
+                <div className="v2-kpi-foot">
+                  <DeltaBadge delta={stat.delta} />
+                  <span>{stat.hint}</span>
+                </div>
+              </div>
+            ))}
+          </div>
 
           <Flex
             align="center"
@@ -834,12 +835,8 @@ export default function DashboardPage() {
             style={{ marginTop: 24, marginBottom: 12 }}
           >
             <div>
-              <Typography.Title level={5} style={{ margin: 0 }}>
-                流量排行
-              </Typography.Title>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                按总流量排序，各取前 15 名。
-              </Typography.Text>
+              <h2 className="v2-section-heading">流量排行</h2>
+              <span className="v2-section-desc">按总流量排序，各取前 15 名。</span>
             </div>
             <Segmented
               value={rankScope}

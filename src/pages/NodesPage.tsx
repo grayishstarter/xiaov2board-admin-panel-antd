@@ -10,7 +10,6 @@ import {
   Empty,
   Flex,
   Form,
-  Grid,
   Input,
   InputNumber,
   Row,
@@ -55,6 +54,8 @@ import { errorMessage } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
+import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
+import RowActions from '@/components/RowActions'
 import TableEmpty from '@/components/TableEmpty'
 import { PROTOCOL_OPTIONS, protocolLabel, protocolTagColor } from '@/lib/constants'
 import {
@@ -159,8 +160,7 @@ function NodeFormDrawer({
 }: NodeFormDrawerProps) {
   const { message } = AntdApp.useApp()
   const { copiedKey, markCopied } = useCopyFeedback<string>()
-  const screens = Grid.useBreakpoint()
-  const isDesktop = screens.md ?? window.innerWidth >= 768
+  const drawerSize = useResponsiveDrawerSize('form')
   const [form, setForm] = useState<NodeFormState>(() => defaultNodeForm(initialType))
   const [saving, setSaving] = useState(false)
   const [showGroupInput, setShowGroupInput] = useState(false)
@@ -295,7 +295,7 @@ function NodeFormDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      size={isDesktop ? '35%' : '100%'}
+      size={drawerSize}
       title={isCreate ? '添加节点' : `编辑节点 · ${protocolLabel(form.type)}`}
       footer={
         <Flex justify="flex-end" gap={8}>
@@ -1231,6 +1231,7 @@ export default function NodesPage() {
   const actionItems = (): MenuProps['items'] => [
     { key: 'edit', icon: <EditOutlined />, label: '编辑' },
     { key: 'copy', icon: <CopyOutlined />, label: '复制' },
+    { type: 'divider' },
     { key: 'remove', icon: <DeleteOutlined />, label: '删除', danger: true },
   ]
 
@@ -1238,11 +1239,17 @@ export default function NodesPage() {
     {
       title: '节点ID',
       key: 'id',
-      width: 75,
+      width: 92,
       render: (_, node) => (
-        <Tag color={protocolTagColor(String(node.type))} style={{ marginInlineEnd: 0 }}>
-          {node.parent_id ? `${node.id} => ${node.parent_id}` : node.id}
-        </Tag>
+        <Tooltip title={`协议：${protocolLabel(node.type)}`}>
+          <Tag
+            color={protocolTagColor(String(node.type))}
+            className="v2-proto-id"
+            style={{ marginInlineEnd: 0 }}
+          >
+            {node.parent_id ? `${node.id} → ${node.parent_id}` : node.id}
+          </Tag>
+        </Tooltip>
       ),
     },
     {
@@ -1278,9 +1285,9 @@ export default function NodesPage() {
         </Tooltip>
       ),
       key: 'name',
-      width: 190,
+      width: 200,
       render: (_, node) => (
-        <Flex align="center" gap={6}>
+        <Flex align="center" gap={8}>
           <Badge status={NODE_STATUS_BADGE[Number(node.available_status)] || 'default'} />
           <Button
             type="text"
@@ -1295,7 +1302,7 @@ export default function NodesPage() {
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
-              fontWeight: 500,
+              fontWeight: 600,
             }}
             onClick={(event) => {
               event.stopPropagation()
@@ -1310,17 +1317,16 @@ export default function NodesPage() {
     {
       title: '地址',
       key: 'address',
-      width: 170,
+      width: 210,
       render: (_, node) => {
         const copied = copiedKey === nodeKey(node)
+        const address = `${node.host}:${node.port}`
         return (
           <button
             type="button"
             className="v2-node-address-btn"
-            title={copied ? '节点地址已复制' : '点击复制节点地址'}
-            aria-label={
-              copied ? `节点地址已复制 ${node.host}:${node.port}` : `复制节点地址 ${node.host}:${node.port}`
-            }
+            title={copied ? '节点地址已复制' : `${address}（点击复制）`}
+            aria-label={copied ? `节点地址已复制 ${address}` : `复制节点地址 ${address}`}
             onClick={async (event) => {
               event.stopPropagation()
               try {
@@ -1332,12 +1338,10 @@ export default function NodesPage() {
               }
             }}
           >
-            <Typography.Text type="secondary" style={{ fontFamily: 'monospace', fontSize: 12 }}>
-              {node.host}:{node.port}
-            </Typography.Text>
+            <span className="v2-mono v2-node-address-text">{address}</span>
             {copied ? (
               <CheckOutlined
-                style={{ marginLeft: 4, fontSize: 11, color: 'var(--v2-primary)' }}
+                style={{ marginLeft: 4, fontSize: 11, color: 'var(--v2-primary)', flexShrink: 0 }}
               />
             ) : null}
           </button>
@@ -1355,12 +1359,12 @@ export default function NodesPage() {
       ),
       dataIndex: 'online',
       key: 'online',
-      width: 100,
+      width: 90,
       sorter: (a, b) => Number(a.online || 0) - Number(b.online || 0),
       sortOrder: onlineSort,
       showSorterTooltip: { target: 'sorter-icon' },
       render: (value: number | string | null) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+        <span className="v2-num-cell" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <UserOutlined /> {value ?? 0}
         </span>
       ),
@@ -1374,16 +1378,16 @@ export default function NodesPage() {
         </Tooltip>
       ),
       dataIndex: 'rate',
-      width: 100,
+      width: 84,
       align: 'center',
       render: (value: number | string) => (
-        <Tag style={{ minWidth: 60, marginInlineEnd: 0, textAlign: 'center' }}>{value} x</Tag>
+        <Tag style={{ minWidth: 56, marginInlineEnd: 0, textAlign: 'center' }}>{value} x</Tag>
       ),
     },
     {
       title: '权限组',
       key: 'group',
-      width: 150,
+      width: 156,
       render: (_, node) => {
         const ids = (node.group_id || []).map(Number)
         if (!ids.length) return null
@@ -1401,36 +1405,19 @@ export default function NodesPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 110,
+      width: 68,
       align: 'right',
       fixed: 'right',
       render: (_, node) => (
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: actionItems(),
-            onClick: ({ key }) => {
-              if (key === 'edit') openEdit(node)
-              if (key === 'copy') void handleCopy(node)
-              if (key === 'remove') askDelete(node)
-            },
+        <RowActions
+          items={actionItems()}
+          onAction={(key) => {
+            if (key === 'edit') openEdit(node)
+            if (key === 'copy') void handleCopy(node)
+            if (key === 'remove') askDelete(node)
           }}
-        >
-          <Button
-            type="link"
-            size="small"
-            style={{
-              padding: 0,
-              height: 'auto',
-              maxWidth: '100%',
-              whiteSpace: 'nowrap',
-              overflow: 'visible',
-            }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            操作 <DownOutlined />
-          </Button>
-        </Dropdown>
+          label={`${node.name} 更多操作`}
+        />
       ),
     },
   ]
@@ -1573,8 +1560,8 @@ export default function NodesPage() {
                 },
               }}
             >
-              <Button icon={<PlusOutlined />}>
-                <DownOutlined />
+              <Button type="primary" icon={<PlusOutlined />}>
+                新建节点 <DownOutlined />
               </Button>
             </Dropdown>
             <Input
@@ -1642,7 +1629,7 @@ export default function NodesPage() {
             columns={columns}
             dataSource={pagedNodes}
             loading={loading}
-            scroll={{ x: 1100 }}
+            scroll={{ x: 1000 }}
             rowClassName={(record) => (record.parent_id ? 'v2-node-child-row' : '')}
             onChange={(_, __, sorter) => {
               const next = (Array.isArray(sorter) ? sorter[0] : sorter)?.order ?? null

@@ -205,12 +205,14 @@ php /tmp/admin-direct/install.php /www/wwwroot/your-panel
 
 ## 主题与界面约定
 
-- 主题主色、背景、边框、文字、状态色等统一在 `src/theme/palette.ts` 定义，并同步为根节点 CSS 变量（`--v2-*`）与 Ant Design `ConfigProvider` token。
+- 主题配色与语义状态色统一在 `src/theme/palette.ts` 定义，并同步为根节点 CSS 变量（`--v2-*`）与 Ant Design `ConfigProvider` token；完整规范见 [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)。
 - **墨海灰蓝**：
-  - 亮色：主色 `#245b9e`，页面底色 `#f3f5f8`，卡片 `#ffffff`；
+  - 亮色：主色 `#245b9e`，页面底色 `#f2f4f8`，侧栏 `#f8fafc`，卡片 `#ffffff`；
   - 暗色：主色 `#7aa2f7`，页面底色 `#0f172a`，卡片 `#172033`，浮层 `#202c42`。
+- 语义状态色（success / warning / danger / info / neutral）同时驱动 Ant Design 语义 token、`StatusTag` 与提示条；不再混用 Ant Design 默认蓝或原版协议彩色标签。
+- 表格行操作统一使用 `⋯` 菜单（`RowActions`），状态统一使用 `StatusTag`，主操作每页仅保留一个 primary 按钮。
+- 金额统一经 `formatMoney` 读取站点货币符号，日期统一输出 `YYYY-MM-DD HH:mm` / `YYYY-MM-DD`，全站启用等宽数字。
 - 用户手动切换的模式保存在 `localStorage["admin-theme"]`，同时写入兼容原版的 `localStorage["dark_mode"]`（`1` / `0`）。
-- 状态蓝、成功绿、警告橙、错误红保持独立语义，不随品牌主题色变化。
 - 所有新增动效均需兼容 `prefers-reduced-motion: reduce`；样式不依赖 `.ant-*` 内部选择器，统一通过主题 token、组件属性和语义 classNames/styles 实现。
 
 ## 安全与提交约定
@@ -232,6 +234,7 @@ npm run pack:legacy
 
 ## 文档
 
+- 设计系统规范：[`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)
 - 重写方案与接口清单：[`docs/REWRITE_PLAN.md`](docs/REWRITE_PLAN.md)
 - 实施进度：[`docs/PROGRESS.md`](docs/PROGRESS.md)
 - 直接覆盖原版 JS/CSS 部署教程：[`docs/REPLACE_DEFAULT_ADMIN.md`](docs/REPLACE_DEFAULT_ADMIN.md)

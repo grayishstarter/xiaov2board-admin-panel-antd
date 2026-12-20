@@ -1,5 +1,19 @@
+import dayjs from 'dayjs'
+
 const GB = 1024 ** 3
 const MB = 1024 ** 2
+
+let currencySymbol = '¥'
+
+/** 站点配置加载后写入货币符号，统一全站金额展示 */
+export function setCurrencySymbol(symbol: string | null | undefined): void {
+  const next = String(symbol ?? '').trim()
+  if (next) currencySymbol = next
+}
+
+export function getCurrencySymbol(): string {
+  return currencySymbol
+}
 
 export function formatBytes(bytes: number | string | null | undefined, digits = 1): string {
   const value = Number(bytes || 0)
@@ -25,7 +39,7 @@ export function formatMoney(cents: number | string | null | undefined, withSymbo
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
-  return withSymbol ? `¥${text}` : text
+  return withSymbol ? `${getCurrencySymbol()}${text}` : text
 }
 
 export function formatNumber(value: number | string | null | undefined): string {
@@ -43,7 +57,7 @@ export function formatCompactNumber(value: number | string | null | undefined): 
 
 export function formatCompactMoney(
   value: number | string | null | undefined,
-  symbol = '¥',
+  symbol = getCurrencySymbol(),
 ): string {
   return `${symbol}${formatCompactNumber(value)}`
 }
@@ -62,14 +76,9 @@ function toMillis(value: number | string): number {
 
 export function formatDate(value: number | string | null | undefined, withTime = true): string {
   if (!value) return '—'
-  const date = new Date(toMillis(value))
-  if (Number.isNaN(date.getTime())) return '—'
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
-  }).format(date)
+  const parsed = dayjs(toMillis(value))
+  if (!parsed.isValid()) return '—'
+  return parsed.format(withTime ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD')
 }
 
 export function formatDateInput(value: number | null | undefined): string {

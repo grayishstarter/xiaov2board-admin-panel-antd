@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import {
   App as AntdApp,
-  Badge,
   Button,
   Col,
   Descriptions,
@@ -16,7 +15,6 @@ import {
   Select,
   Skeleton,
   Table,
-  Tag,
   Tooltip,
   Typography,
   type MenuProps,
@@ -41,6 +39,7 @@ import {
 import { fetchUserDetail } from '@/api/users'
 import { fetchPlans } from '@/api/plans'
 import FilterDrawer, { type FilterKey } from '@/components/FilterDrawer'
+import StatusTag, { type StatusTone } from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
 import { errorMessage } from '@/lib/http'
 import {
@@ -56,18 +55,18 @@ import { usePendingIds } from '@/hooks/usePendingIds'
 import type { FilterRule, Order, Plan } from '@/types/api'
 
 
-const COMMISSION_TAG_COLOR: Record<number, string> = {
-  0: 'warning',
-  1: 'processing',
-  2: 'success',
-  3: 'default',
+function orderTone(status: number): StatusTone {
+  if (status === 0) return 'warning'
+  if (status === 1) return 'info'
+  if (status === 3) return 'success'
+  return 'neutral'
 }
 
-function statusBadge(status: number): 'error' | 'processing' | 'default' | 'success' {
-  if (status === 0) return 'error'
-  if (status === 1) return 'processing'
-  if (status === 3) return 'success'
-  return 'default'
+function commissionTone(status: number): StatusTone {
+  if (status === 0) return 'warning'
+  if (status === 1) return 'info'
+  if (status === 2) return 'success'
+  return 'neutral'
 }
 
 function isDepositOrder(order: Order) {
@@ -446,42 +445,39 @@ export default function OrdersPage() {
       title: 'ID',
       dataIndex: 'id',
       key: 'id',
-      width: 70,
+      width: 56,
       fixed: 'left',
-      render: (value: number) => <Typography.Text type="secondary">{value}</Typography.Text>,
+      render: (value: number) => <span className="v2-id-text">{value}</span>,
     },
     {
       title: '订单号',
       key: 'trade_no',
-      width: 200,
+      width: 186,
       render: (_, order) => (
-        <Button
-          type="link"
-          size="small"
-          style={{ height: 'auto', padding: 0 }}
+        <button
+          type="button"
+          className="v2-mono-link"
           onClick={(event) => {
             event.stopPropagation()
             openDetail(order)
           }}
         >
-          <Typography.Text code style={{ fontSize: 12 }}>
-            {order.trade_no}
-          </Typography.Text>
-        </Button>
+          {order.trade_no}
+        </button>
       ),
     },
     {
       title: '类型',
       key: 'type',
-      width: 80,
+      width: 68,
       render: (_, order) => ORDER_TYPE[order.type] || '未知类型',
     },
     {
       title: '订阅计划',
       key: 'plan',
-      width: 160,
+      width: 128,
       render: (_, order) => (
-        <Typography.Text ellipsis style={{ maxWidth: 150 }}>
+        <Typography.Text ellipsis style={{ maxWidth: 100 }}>
           {orderPlanText(order, planMap)}
         </Typography.Text>
       ),
@@ -489,17 +485,19 @@ export default function OrdersPage() {
     {
       title: '周期',
       key: 'period',
-      width: 110,
+      width: 76,
       align: 'center',
       render: (_, order) => orderPeriodText(order),
     },
     {
       title: '支付金额',
       key: 'total_amount',
-      width: 120,
+      width: 102,
       align: 'right',
       render: (_, order) => (
-        <Typography.Text strong>{formatMoney(order.total_amount)}</Typography.Text>
+        <span className="v2-num-cell" style={{ fontWeight: 600 }}>
+          {formatMoney(order.total_amount)}
+        </span>
       ),
     },
     {
@@ -511,12 +509,13 @@ export default function OrdersPage() {
         </Tooltip>
       ),
       key: 'status',
-      width: 160,
+      width: 166,
       render: (_, order) => {
         const status = Number(order.status)
         const label = orderStatus(status).label
+        const tone = orderTone(status)
         if (status !== 0) {
-          return <Badge status={statusBadge(status)} text={label} />
+          return <StatusTag tone={tone}>{label}</StatusTag>
         }
         const statusPending =
           pendingIds.has(`${order.trade_no}:paid`) || pendingIds.has(`${order.trade_no}:cancel`)
@@ -546,12 +545,12 @@ export default function OrdersPage() {
                 }}
                 onClick={(event) => event.stopPropagation()}
               >
-                <Badge status="error" text={label} />
+                <StatusTag tone="warning">{label}</StatusTag>
                 {statusPending ? (
                   <LoadingOutlined style={{ fontSize: 12 }} />
                 ) : (
-                  <span style={{ fontSize: 12 }}>
-                    标记为 <DownOutlined />
+                  <span className="v2-cell-sub" style={{ display: 'inline', marginTop: 0, fontSize: 11 }}>
+                    标记为 <DownOutlined style={{ fontSize: 10 }} />
                   </span>
                 )}
               </span>
@@ -563,13 +562,13 @@ export default function OrdersPage() {
     {
       title: '佣金金额',
       key: 'commission_balance',
-      width: 110,
+      width: 92,
       align: 'right',
       render: (_, order) =>
         hasOrderCommission(order) ? (
-          formatMoney(order.commission_balance)
+          <span className="v2-num-cell">{formatMoney(order.commission_balance)}</span>
         ) : (
-          <Typography.Text type="secondary">—</Typography.Text>
+          <span className="v2-cell-sub" style={{ marginTop: 0 }}>—</span>
         ),
     },
     {
@@ -581,16 +580,16 @@ export default function OrdersPage() {
         </Tooltip>
       ),
       key: 'commission_status',
-      width: 140,
+      width: 128,
       render: (_, order) => {
         if (!hasOrderCommission(order)) {
-          return <Typography.Text type="secondary">—</Typography.Text>
+          return <span className="v2-cell-sub" style={{ marginTop: 0 }}>—</span>
         }
         const current = Number(order.commission_status)
         const tag = (
-          <Tag color={COMMISSION_TAG_COLOR[current] || 'default'} style={{ marginInlineEnd: 0 }}>
+          <StatusTag tone={commissionTone(current)}>
             {commissionStatus(current).label}
-          </Tag>
+          </StatusTag>
         )
         if (current === 2) return tag
         const commissionPending = pendingIds.has(`${order.trade_no}:commission`)
@@ -608,14 +607,19 @@ export default function OrdersPage() {
               }}
             >
               <span
-                style={{ cursor: commissionPending ? 'default' : 'pointer' }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  cursor: commissionPending ? 'default' : 'pointer',
+                }}
                 onClick={(event) => event.stopPropagation()}
               >
-                {tag}{' '}
+                {tag}
                 {commissionPending ? (
                   <LoadingOutlined style={{ fontSize: 12 }} />
                 ) : (
-                  <DownOutlined style={{ fontSize: 10 }} />
+                  <DownOutlined style={{ fontSize: 10, color: 'var(--v2-text-tertiary)' }} />
                 )}
               </span>
             </Dropdown>
@@ -626,9 +630,13 @@ export default function OrdersPage() {
     {
       title: '创建时间',
       key: 'created_at',
-      width: 160,
+      width: 132,
       align: 'right',
-      render: (_, order) => formatDate(order.created_at),
+      render: (_, order) => (
+        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
+          {formatDate(order.created_at)}
+        </span>
+      ),
     },
   ]
 
@@ -639,7 +647,7 @@ export default function OrdersPage() {
       <div className="v2-block">
         <div className="v2-block-toolbar">
           <FilterDrawer value={appliedFilters} keys={filterKeys} onOk={applyFilters} />
-          <Button icon={<PlusOutlined />} onClick={openAssign} style={{ marginLeft: 10 }}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openAssign}>
             添加订单
           </Button>
           <div className="v2-block-toolbar-right">
@@ -654,11 +662,11 @@ export default function OrdersPage() {
           columns={columns}
           dataSource={items}
           loading={loading}
-          scroll={{ x: 1320 }}
+          scroll={{ x: 1134 }}
           locale={{
             emptyText: (
               <TableEmpty
-                description="没有找到订单，尝试调整过滤器"
+                description="没有找到订单，尝试调整筛选条件"
                 action={
                   <Button size="small" icon={<PlusOutlined />} onClick={openAssign}>
                     添加订单
@@ -667,7 +675,10 @@ export default function OrdersPage() {
               />
             ),
           }}
-          onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: 'pointer' } })}
+          onRow={(record) => ({
+            onClick: () => openDetail(record),
+            className: 'v2-row-clickable',
+          })}
           styles={{
             pagination: { root: { margin: '12px 0', padding: '0 16px' } },
           }}

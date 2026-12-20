@@ -15,7 +15,6 @@ import {
   Select,
   Switch,
   Table,
-  Tag,
   Typography,
   type TableColumnsType,
 } from 'antd'
@@ -29,6 +28,8 @@ import {
 } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { downloadCouponCsv, dropCoupon, fetchCoupons, saveCoupon, toggleCoupon } from '@/api/coupons'
+import RowActions from '@/components/RowActions'
+import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
 import { fetchPlans } from '@/api/plans'
 import { errorMessage, saveBlob } from '@/lib/http'
@@ -437,15 +438,15 @@ export default function CouponsPage() {
     {
       title: '类型 / 数值',
       key: 'type',
-      width: 170,
+      width: 156,
       render: (_, coupon) => (
         <Flex align="center" gap={8}>
-          <Tag color={Number(coupon.type) === 1 ? 'blue' : 'default'}>
+          <StatusTag tone={Number(coupon.type) === 1 ? 'info' : 'neutral'} dot={false}>
             {Number(coupon.type) === 1 ? '金额' : '比例'}
-          </Tag>
-          <Typography.Text strong>
+          </StatusTag>
+          <span className="v2-num-cell" style={{ fontWeight: 600 }}>
             {Number(coupon.type) === 1 ? formatMoney(coupon.value) : `${coupon.value}%`}
-          </Typography.Text>
+          </span>
         </Flex>
       ),
     },
@@ -454,7 +455,7 @@ export default function CouponsPage() {
       dataIndex: 'code',
       render: (code: string) => (
         <Flex align="center" gap={4}>
-          <code>{code}</code>
+          <code className="v2-mono">{code}</code>
           <Button
             type="text"
             size="small"
@@ -476,41 +477,44 @@ export default function CouponsPage() {
     {
       title: '剩余次数',
       dataIndex: 'limit_use',
-      width: 100,
-      render: (value: number | null) => (value === null ? '无限' : value),
+      width: 90,
+      align: 'right',
+      render: (value: number | null) => (
+        <span className="v2-num-cell">{value === null ? '无限' : value}</span>
+      ),
     },
     {
       title: '有效期',
       key: 'validity',
-      width: 260,
+      width: 250,
       render: (_, coupon) => (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(coupon.started_at)} ~ {formatDate(coupon.ended_at)}
-        </Typography.Text>
+        </span>
       ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 68,
       align: 'right',
       fixed: 'right',
       render: (_, coupon) => (
-        <Flex gap={4} justify="flex-end">
-          <Button
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => {
+        <RowActions
+          items={[
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { type: 'divider' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]}
+          onAction={(key) => {
+            if (key === 'edit') {
               setEditing(coupon)
               setDialogOpen(true)
-            }}
-          >
-            编辑
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(coupon)}>
-            删除
-          </Button>
-        </Flex>
+            }
+            if (key === 'delete') remove(coupon)
+          }}
+          label={`${coupon.name} 更多操作`}
+        />
       ),
     },
   ]
@@ -520,6 +524,7 @@ export default function CouponsPage() {
       <div className="v2-block">
         <div className="v2-block-toolbar">
           <Button
+            type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
               setEditing(null)
@@ -540,7 +545,7 @@ export default function CouponsPage() {
           columns={columns}
           dataSource={coupons}
           loading={loading}
-          scroll={{ x: 1000 }}
+          scroll={{ x: 984 }}
           locale={{ emptyText: <TableEmpty description="还没有优惠券，创建一张优惠券后用户在结算时可输入券码抵扣" /> }}
           styles={{ pagination: { root: { margin: '12px 0', padding: '0 16px' } } }}
           pagination={{

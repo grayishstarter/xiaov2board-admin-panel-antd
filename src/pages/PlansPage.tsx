@@ -5,10 +5,8 @@ import {
   Checkbox,
   Col,
   Drawer,
-  Dropdown,
   Flex,
   Form,
-  Grid,
   Input,
   InputNumber,
   Row,
@@ -21,7 +19,6 @@ import {
 } from 'antd'
 import {
   DeleteOutlined,
-  DownOutlined,
   HolderOutlined,
   EditOutlined,
   PlusOutlined,
@@ -31,10 +28,12 @@ import {
 import { dropPlan, fetchPlans, savePlan, sortPlans, updatePlan } from '@/api/plans'
 import { fetchSiteConfig } from '@/api/dashboard'
 import { fetchGroups, saveGroup } from '@/api/nodes'
+import RowActions from '@/components/RowActions'
 import { errorMessage } from '@/lib/http'
 import { PLAN_PRICE_FIELDS } from '@/lib/constants'
-import { formatMoney } from '@/lib/format'
+import { formatMoney, getCurrencySymbol, setCurrencySymbol } from '@/lib/format'
 import { usePendingIds } from '@/hooks/usePendingIds'
+import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
 import type { Plan, ServerGroup } from '@/types/api'
 
 interface PlanFormValues {
@@ -58,8 +57,7 @@ function pricePayload(value: unknown) {
 
 export default function PlansPage() {
   const { message, modal } = AntdApp.useApp()
-  const screens = Grid.useBreakpoint()
-  const isDesktop = screens.md ?? window.innerWidth >= 768
+  const drawerSize = useResponsiveDrawerSize('form')
   const [form] = Form.useForm<PlanFormValues>()
 
   const [items, setItems] = useState<Plan[]>([])
@@ -74,7 +72,7 @@ export default function PlansPage() {
   const [showGroupInput, setShowGroupInput] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [creatingGroup, setCreatingGroup] = useState(false)
-  const [currencySymbol, setCurrencySymbol] = useState('¥')
+  const [currencySymbol, setCurrencySymbolState] = useState(getCurrencySymbol)
 
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
@@ -98,7 +96,10 @@ export default function PlansPage() {
     void fetchSiteConfig()
       .then((res) => {
         const symbol = res?.site?.currency_symbol
-        if (typeof symbol === 'string' && symbol.trim()) setCurrencySymbol(symbol.trim())
+        if (typeof symbol === 'string' && symbol.trim()) {
+          setCurrencySymbol(symbol.trim())
+          setCurrencySymbolState(symbol.trim())
+        }
       })
       .catch(() => undefined)
   }, [load])
@@ -322,7 +323,7 @@ export default function PlansPage() {
     {
       title: '排序',
       key: 'sort',
-      width: 64,
+      width: 62,
       render: (_, _plan, index) => (
         <span
           draggable
@@ -346,7 +347,7 @@ export default function PlansPage() {
     {
       title: '销售状态',
       dataIndex: 'show',
-      width: 92,
+      width: 88,
       render: (_, plan) => (
         <Switch
           size="small"
@@ -359,7 +360,7 @@ export default function PlansPage() {
     {
       title: '续费',
       dataIndex: 'renew',
-      width: 64,
+      width: 60,
       render: (_, plan) => (
         <Switch
           size="small"
@@ -372,7 +373,7 @@ export default function PlansPage() {
     {
       title: '名称',
       dataIndex: 'name',
-      width: 130,
+      width: 116,
       render: (value: string) => <Typography.Text strong>{value}</Typography.Text>,
     },
     {
@@ -380,7 +381,7 @@ export default function PlansPage() {
       dataIndex: 'count',
       width: 76,
       render: (value?: number) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+        <span className="v2-num-cell" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
           <TeamOutlined /> {value ?? 0}
         </span>
       ),
@@ -388,53 +389,58 @@ export default function PlansPage() {
     {
       title: '流量',
       dataIndex: 'transfer_enable',
-      width: 76,
-      render: (value: number) => `${value} GB`,
+      width: 84,
+      align: 'right',
+      render: (value: number) => <span className="v2-num-cell">{value} GB</span>,
     },
     {
       title: '设备数限制',
       dataIndex: 'device_limit',
       width: 108,
-      render: (value: number | null) => (value !== null && value !== undefined ? value : '-'),
+      align: 'right',
+      render: (value: number | null) => (
+        <span className="v2-num-cell">{value !== null && value !== undefined ? value : '-'}</span>
+      ),
     },
     ...priceColumns.map((col) => ({
       title: col.label,
       dataIndex: col.key as string,
-      width: 80,
+      width: 82,
+      align: 'right' as const,
       render: (value: unknown) =>
-        value !== null && value !== undefined ? formatMoney(Number(value)) : '-',
+        value !== null && value !== undefined ? (
+          <span className="v2-num-cell">{formatMoney(Number(value))}</span>
+        ) : (
+          <span className="v2-cell-sub" style={{ marginTop: 0 }}>-</span>
+        ),
     })),
     {
       title: '权限组',
       dataIndex: 'group_id',
-      width: 86,
+      width: 100,
       render: (value: number) => (
-        <Tag>{groupMap.get(Number(value)) || value}</Tag>
+        <Tag style={{ marginInlineEnd: 0 }}>{groupMap.get(Number(value)) || value}</Tag>
       ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 96,
+      width: 68,
       align: 'right' as const,
+      fixed: 'right' as const,
       render: (_, plan) => (
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: [
-              { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-              { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
-            ],
-            onClick: ({ key }) => {
-              if (key === 'edit') openEdit(plan)
-              if (key === 'delete') askDelete(plan)
-            },
+        <RowActions
+          items={[
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { type: 'divider' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]}
+          onAction={(key) => {
+            if (key === 'edit') openEdit(plan)
+            if (key === 'delete') askDelete(plan)
           }}
-        >
-          <Button size="small">
-            操作 <DownOutlined />
-          </Button>
-        </Dropdown>
+          label={`${plan.name} 更多操作`}
+        />
       ),
     },
   ]
@@ -445,7 +451,7 @@ export default function PlansPage() {
 
       <div className="v2-block">
         <div className="v2-block-toolbar">
-          <Button icon={<PlusOutlined />} onClick={openCreate}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             添加订阅
           </Button>
           <div className="v2-block-toolbar-right">
@@ -481,7 +487,7 @@ export default function PlansPage() {
       <Drawer
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        size={isDesktop ? '35%' : '100%'}
+        size={drawerSize}
         destroyOnHidden
         title={editingPlan ? '编辑订阅' : '新建订阅'}
         footer={

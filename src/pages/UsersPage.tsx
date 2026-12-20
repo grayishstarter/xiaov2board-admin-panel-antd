@@ -2,25 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import {
   App as AntdApp,
-  Badge,
   Button,
   Col,
   DatePicker,
-  Drawer,
   Dropdown,
   Flex,
   Form,
-  Grid,
   Input,
   InputNumber,
   Modal,
   Row,
   Select,
-  Skeleton,
   Space,
-  Switch,
   Table,
-  Tag,
   Tooltip,
   Typography,
   type MenuProps,
@@ -42,7 +36,7 @@ import {
   UserAddOutlined,
   UsergroupAddOutlined,
 } from '@ant-design/icons'
-import dayjs, { type Dayjs } from 'dayjs'
+import type { Dayjs } from 'dayjs'
 import {
   banUsersByFilter,
   deleteUser,
@@ -54,7 +48,6 @@ import {
   generateUsers,
   resetUserSecret,
   sendUserMail,
-  updateUser,
   type GeneratePayload,
 } from '@/api/users'
 import { fetchPlans } from '@/api/plans'
@@ -63,16 +56,13 @@ import { assignOrder } from '@/api/orders'
 import { errorMessage, saveBlob } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
 import FilterDrawer, { type FilterKey } from '@/components/FilterDrawer'
+import RowActions from '@/components/RowActions'
+import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import UserEditDrawer from '@/components/users/UserEditDrawer'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import { PERIOD_OPTIONS } from '@/lib/constants'
-import {
-  formatBytes,
-  formatDate,
-  formatMoney,
-  gbToBytes,
-  formatGb,
-} from '@/lib/format'
+import { formatBytes, formatDate, formatMoney } from '@/lib/format'
 import type { FilterRule, Plan, ServerGroup, User, UserStatRecord } from '@/types/api'
 
 
@@ -83,29 +73,6 @@ interface UserCreateForm {
   plan_id?: string
   expired_at?: Dayjs | null
   batch_count?: number
-}
-
-interface UserEditForm {
-  email?: string
-  invite_user_email?: string
-  password?: string
-  balance?: number
-  commission_balance?: number
-  u?: number
-  d?: number
-  transfer_enable?: number
-  device_limit?: number | null
-  expired_at?: Dayjs | null
-  plan_id?: string
-  group_id?: number | null
-  banned?: number
-  commission_type?: number
-  commission_rate?: number | null
-  discount?: number | null
-  speed_limit?: number | null
-  is_admin?: boolean
-  is_staff?: boolean
-  remarks?: string
 }
 
 const SORT_OPTIONS = [
@@ -150,11 +117,8 @@ function parseUsersFilters(params: URLSearchParams): FilterRule[] {
 export default function UsersPage() {
   const navigate = useNavigate()
   const { message, modal } = AntdApp.useApp()
-  const screens = Grid.useBreakpoint()
-  const isDesktop = screens.md ?? window.innerWidth >= 768
   const [searchParams, setSearchParams] = useSearchParams()
   const [createForm] = Form.useForm<UserCreateForm>()
-  const [editForm] = Form.useForm<UserEditForm>()
 
   const initialParams = useRef<URLSearchParams | null>(null)
   if (!initialParams.current) initialParams.current = new URLSearchParams(searchParams)
@@ -371,7 +335,6 @@ export default function UsersPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [editUser, setEditUser] = useState<User | null>(null)
-  const [editLoading, setEditLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const { copiedKey, markCopied } = useCopyFeedback<number>()
 
@@ -388,49 +351,9 @@ export default function UsersPage() {
     setCreateOpen(true)
   }
 
-  const applyEditUser = (full: User) => {
-    setEditUser(full)
-    editForm.resetFields()
-    editForm.setFieldsValue({
-      email: full.email,
-      invite_user_email: full.invite_user?.email || '',
-      password: '',
-      balance: Number(full.balance || 0) / 100,
-      commission_balance: Number(full.commission_balance || 0) / 100,
-      u: formatGb(full.u),
-      d: formatGb(full.d),
-      transfer_enable: formatGb(full.transfer_enable),
-      device_limit: full.device_limit ?? null,
-      expired_at:
-        full.expired_at !== null && full.expired_at !== undefined
-          ? dayjs.unix(Number(full.expired_at))
-          : null,
-      plan_id: full.plan_id ? String(full.plan_id) : 'none',
-      group_id: full.group_id ?? null,
-      banned: Number(full.banned) === 1 ? 1 : 0,
-      commission_type: Number(full.commission_type ?? 0),
-      commission_rate: full.commission_rate ?? null,
-      discount: full.discount ?? null,
-      speed_limit: full.speed_limit ?? null,
-      is_admin: Number(full.is_admin) === 1,
-      is_staff: Number(full.is_staff) === 1,
-      remarks: full.remarks || '',
-    })
-  }
-
-  const openEdit = async (user: User) => {
+  const openEdit = (user: User) => {
     setEditUser(user)
     setEditOpen(true)
-    setEditLoading(true)
-    editForm.resetFields()
-    try {
-      const full = user.invite_user ? user : await fetchUserDetail(user.id)
-      applyEditUser(user.invite_user ? full : { ...user, ...full })
-    } catch {
-      applyEditUser(user)
-    } finally {
-      setEditLoading(false)
-    }
   }
 
   const submitCreate = async (values: UserCreateForm) => {
@@ -453,43 +376,6 @@ export default function UsersPage() {
         message.success('用户已创建')
       }
       setCreateOpen(false)
-      await load({ keepPage: true })
-    } catch (err) {
-      message.error(errorMessage(err) || '保存失败')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const submitEdit = async (values: UserEditForm) => {
-    if (!editUser) return
-    setSaving(true)
-    try {
-      await updateUser({
-        id: editUser.id,
-        email: String(values.email || '').trim(),
-        invite_user_email: values.invite_user_email || '',
-        password: values.password || undefined,
-        balance: Math.round(Number(values.balance || 0) * 100),
-        commission_balance: Math.round(Number(values.commission_balance || 0) * 100),
-        u: gbToBytes(values.u),
-        d: gbToBytes(values.d),
-        transfer_enable: gbToBytes(values.transfer_enable),
-        device_limit: values.device_limit ?? null,
-        expired_at: values.expired_at ? values.expired_at.unix() : null,
-        plan_id: values.plan_id && values.plan_id !== 'none' ? Number(values.plan_id) : null,
-        group_id: values.group_id ?? null,
-        banned: Number(values.banned) === 1 ? 1 : 0,
-        commission_type: Number(values.commission_type ?? 0),
-        commission_rate: values.commission_rate ?? null,
-        discount: values.discount ?? null,
-        speed_limit: values.speed_limit ?? null,
-        is_admin: values.is_admin ? 1 : 0,
-        is_staff: values.is_staff ? 1 : 0,
-        remarks: values.remarks || '',
-      })
-      message.success('用户已保存')
-      setEditOpen(false)
       await load({ keepPage: true })
     } catch (err) {
       message.error(errorMessage(err) || '保存失败')
@@ -662,6 +548,7 @@ export default function UsersPage() {
     { key: 'orders', icon: <AccountBookOutlined />, label: 'TA的订单' },
     { key: 'invites', icon: <UsergroupAddOutlined />, label: 'TA的邀请' },
     { key: 'traffic', icon: <LineChartOutlined />, label: 'TA的流量记录' },
+    { type: 'divider' },
     { key: 'remove', icon: <DeleteOutlined />, label: '删除用户', danger: true },
   ]
 
@@ -692,7 +579,7 @@ export default function UsersPage() {
   const handleAction = (user: User, key: string) => {
     switch (key) {
       case 'edit':
-        void openEdit(user)
+        openEdit(user)
         break
       case 'assign':
         openAssign(user)
@@ -723,31 +610,40 @@ export default function UsersPage() {
       title: 'ID',
       dataIndex: 'id',
       key: 'id',
-      width: 80,
+      width: 68,
     },
     {
       title: '邮箱',
       key: 'email',
-      width: 230,
+      width: 212,
       render: (_, user) => {
         const lastOnline = Number(user.t || 0)
         const online = lastOnline > 0 && Date.now() / 1000 - 600 <= lastOnline
+        const hasRole = Number(user.is_admin) === 1 || Number(user.is_staff) === 1
         return (
           <Flex align="center" gap={6} style={{ minWidth: 0 }}>
             <Tooltip
               title={lastOnline ? `最后在线 ${formatDate(lastOnline)}` : '从未在线'}
             >
-              <Badge status={online ? 'success' : 'default'} />
+              <span className={`v2-presence${online ? ' is-online' : ''}`} aria-hidden="true" />
             </Tooltip>
             <Typography.Text
               title={user.email}
               ellipsis
-              style={{ maxWidth: 170, fontWeight: 500 }}
+              style={{ maxWidth: hasRole ? 108 : 160, fontWeight: 500 }}
             >
               {user.email}
             </Typography.Text>
-            {Number(user.is_admin) === 1 ? <Tag color="blue">管理员</Tag> : null}
-            {Number(user.is_staff) === 1 ? <Tag>员工</Tag> : null}
+            {Number(user.is_admin) === 1 ? (
+              <StatusTag tone="info" dot={false} plain>
+                管理员
+              </StatusTag>
+            ) : null}
+            {Number(user.is_staff) === 1 ? (
+              <StatusTag tone="neutral" dot={false} plain>
+                员工
+              </StatusTag>
+            ) : null}
           </Flex>
         )
       },
@@ -755,34 +651,34 @@ export default function UsersPage() {
     {
       title: '状态',
       key: 'status',
-      width: 90,
+      width: 100,
       render: (_, user) =>
-        Number(user.banned) === 1 ? <Tag color="error">已封禁</Tag> : <Tag color="success">正常</Tag>,
+        Number(user.banned) === 1 ? (
+          <StatusTag tone="danger">已封禁</StatusTag>
+        ) : (
+          <StatusTag tone="success">正常</StatusTag>
+        ),
     },
     {
       title: '订阅',
       key: 'plan',
-      width: 130,
+      width: 120,
       render: (_, user) => (
-        <Typography.Text ellipsis style={{ maxWidth: 120 }}>
-          {user.plan_id ? planMap.get(user.plan_id) || `#${user.plan_id}` : '无套餐'}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: '权限组',
-      key: 'group',
-      width: 110,
-      render: (_, user) => (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {user.group_id ? groupMap.get(Number(user.group_id)) || `#${user.group_id}` : '—'}
-        </Typography.Text>
+        <>
+          <Typography.Text ellipsis style={{ maxWidth: 110 }}>
+            {user.plan_id ? planMap.get(user.plan_id) || `#${user.plan_id}` : '无套餐'}
+          </Typography.Text>
+          <span className="v2-cell-sub">
+            {user.group_id ? groupMap.get(Number(user.group_id)) || `#${user.group_id}` : '—'}
+          </span>
+        </>
       ),
     },
     {
       title: '已用(G)',
       key: 'total_used',
-      width: 100,
+      width: 86,
+      align: 'right',
       render: (_, user) => {
         const rawUsed =
           user.total_used !== undefined && user.total_used !== null
@@ -790,28 +686,31 @@ export default function UsersPage() {
             : Number(user.u || 0) + Number(user.d || 0)
         const usedGb = (rawUsed / 1073741824).toFixed(2)
         const transferBytes = Number(user.transfer_enable || 0)
-        return (
-          <Tag color={Number(usedGb) > transferBytes / 1073741824 ? 'red' : 'green'}>
-            {usedGb}
-          </Tag>
-        )
+        const over = Number(usedGb) > transferBytes / 1073741824
+        return <span className={`v2-num-cell${over ? ' v2-text-danger' : ''}`}>{usedGb}</span>
       },
     },
     {
       title: '流量(G)',
       key: 'transfer_enable',
-      width: 100,
-      render: (_, user) => (Number(user.transfer_enable || 0) / 1073741824).toFixed(2),
+      width: 84,
+      align: 'right',
+      render: (_, user) => (
+        <span className="v2-num-cell">
+          {(Number(user.transfer_enable || 0) / 1073741824).toFixed(2)}
+        </span>
+      ),
     },
     {
       title: '设备数',
       key: 'device',
-      width: 90,
+      width: 76,
+      align: 'right',
       render: (_, user) => {
         const deviceText = (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          <span className="v2-num-cell" style={{ color: 'var(--v2-text-secondary)', fontSize: 12 }}>
             {user.alive_ip ?? 0} / {user.device_limit ?? '∞'}
-          </Typography.Text>
+          </span>
         )
         const ips = user.ips ? String(user.ips).trim() : ''
         return ips ? (
@@ -829,70 +728,64 @@ export default function UsersPage() {
     {
       title: '余额',
       key: 'balance',
-      width: 110,
+      width: 104,
       align: 'right',
       render: (_, user) => (
         <div>
-          <div>{formatMoney(user.balance)}</div>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            佣金 {formatMoney(user.commission_balance)}
-          </Typography.Text>
+          <span className="v2-num-cell">{formatMoney(user.balance)}</span>
+          <span className="v2-cell-sub">佣金 {formatMoney(user.commission_balance)}</span>
         </div>
       ),
     },
     {
       title: '到期时间',
       key: 'expired_at',
-      width: 160,
+      width: 126,
       render: (_, user) => {
         const expiredAt = user.expired_at
         const isExpired = expiredAt !== null && Number(expiredAt) < Date.now() / 1000
-        if (expiredAt === null) return <Tag color="green">长期有效</Tag>
-        if (!expiredAt) return <Tag color={isExpired ? 'red' : 'green'}>-</Tag>
+        if (expiredAt === null) {
+          return <span className="v2-cell-sub" style={{ marginTop: 0 }}>长期有效</span>
+        }
+        if (!expiredAt) return <span className="v2-cell-sub" style={{ marginTop: 0 }}>—</span>
         return (
-          <Tag color={isExpired ? 'red' : 'green'}>
-            {formatDate(expiredAt, true)}
-          </Tag>
+          <Tooltip title={formatDate(expiredAt)}>
+            <span className={`v2-num-cell${isExpired ? ' v2-text-danger' : ''}`}>
+              {formatDate(expiredAt, false)}
+            </span>
+          </Tooltip>
         )
       },
     },
     {
       title: '注册时间',
       key: 'created_at',
-      width: 160,
+      width: 108,
       render: (_, user) => (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {formatDate(user.created_at, true)}
-        </Typography.Text>
+        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
+          {formatDate(user.created_at, false)}
+        </span>
       ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 90,
+      width: 68,
       fixed: 'right',
       align: 'right',
       render: (_, user) => (
-        <Dropdown
-          trigger={['click']}
-          menu={{ items: actionItems, onClick: ({ key }) => handleAction(user, key) }}
-        >
-          <Button
-            type="link"
-            size="small"
-            style={{
-              padding: 0,
-              height: 'auto',
-              maxWidth: '100%',
-              whiteSpace: 'nowrap',
-              overflow: 'visible',
-            }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {copiedKey === user.id ? '已复制' : '操作'}{' '}
-            {copiedKey === user.id ? <CheckOutlined /> : <DownOutlined />}
-          </Button>
-        </Dropdown>
+        <span className="v2-row-actions">
+          {copiedKey === user.id ? (
+            <Tooltip title="订阅地址已复制">
+              <CheckOutlined style={{ color: 'var(--v2-primary)', fontSize: 12 }} />
+            </Tooltip>
+          ) : null}
+          <RowActions
+            items={actionItems}
+            onAction={(key) => handleAction(user, key)}
+            label={`${user.email} 更多操作`}
+          />
+        </span>
       ),
     },
   ]
@@ -927,12 +820,9 @@ export default function UsersPage() {
               操作 <DownOutlined />
             </Button>
           </Dropdown>
-          <Button
-            icon={<UserAddOutlined />}
-            aria-label="新建用户"
-            title="新建用户"
-            onClick={openCreate}
-          />
+          <Button type="primary" icon={<UserAddOutlined />} onClick={openCreate}>
+            新建用户
+          </Button>
           <div className="v2-block-toolbar-right">
             <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={refresh}>
               刷新
@@ -945,11 +835,11 @@ export default function UsersPage() {
           columns={columns}
           dataSource={items}
           loading={loading}
-          scroll={{ x: 1420 }}
+          scroll={{ x: 1152 }}
           locale={{
             emptyText: (
               <TableEmpty
-                description="没有找到用户，尝试调整过滤器或添加新用户"
+                description="没有找到用户，尝试调整筛选条件或添加新用户"
                 action={
                   <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
                     新建用户
@@ -1082,143 +972,14 @@ export default function UsersPage() {
         </Form>
       </Modal>
 
-      {/* 编辑用户 */}
-      <Drawer
+      <UserEditDrawer
         open={editOpen}
+        user={editUser}
         onClose={() => setEditOpen(false)}
-        size={isDesktop ? '35%' : '100%'}
-        destroyOnHidden
-        title="编辑用户"
-        footer={
-          <Flex justify="flex-end" gap={8}>
-            <Button onClick={() => setEditOpen(false)}>取消</Button>
-            <Button type="primary" loading={saving} disabled={editLoading} onClick={() => editForm.submit()}>
-              提交
-            </Button>
-          </Flex>
-        }
-      >
-        {editLoading ? <Skeleton active paragraph={{ rows: 12 }} /> : null}
-        <div style={editLoading ? { display: 'none' } : undefined}>
-        <Form<UserEditForm> form={editForm} layout="vertical" onFinish={submitEdit} requiredMark={false}>
-          <Form.Item
-            name="email"
-            label="邮箱"
-            rules={[
-              { required: true, message: '请输入邮箱' },
-              { type: 'email', message: '邮箱格式不正确' },
-            ]}
-          >
-            <Input placeholder="请输入邮箱" />
-          </Form.Item>
-          <Form.Item name="invite_user_email" label="邀请人邮箱">
-            <Input placeholder="请输入邀请人邮箱" />
-          </Form.Item>
-          <Form.Item name="password" label="密码" rules={[{ min: 8, message: '密码至少 8 位' }]}>
-            <Input placeholder="如需修改密码请输入" autoComplete="new-password" />
-          </Form.Item>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="balance" label="余额">
-                <InputNumber style={{ width: '100%' }} min={0} step={0.01} suffix="¥" placeholder="余额" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="commission_balance" label="推广佣金">
-                <InputNumber style={{ width: '100%' }} min={0} step={0.01} suffix="¥" placeholder="推广佣金" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="u" label="已用上行">
-                <InputNumber style={{ width: '100%' }} min={0} step={0.01} suffix="GB" placeholder="已用上行" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="d" label="已用下行">
-                <InputNumber style={{ width: '100%' }} min={0} step={0.01} suffix="GB" placeholder="已用下行" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Form.Item name="transfer_enable" label="流量">
-            <InputNumber style={{ width: '100%' }} min={0} suffix="GB" placeholder="请输入流量" />
-          </Form.Item>
-          <Form.Item name="device_limit" label="设备数限制">
-            <InputNumber style={{ width: '100%' }} min={0} placeholder="留空则不限制" />
-          </Form.Item>
-          <Form.Item name="expired_at" label="到期时间">
-            <DatePicker showTime style={{ width: '100%' }} placeholder="长期有效" />
-          </Form.Item>
-          <Form.Item name="plan_id" label="订阅计划">
-            <Select
-              placeholder="请选择用户订阅计划"
-              options={[
-                { label: '无套餐', value: 'none' },
-                ...plans.map((plan) => ({ label: plan.name, value: String(plan.id) })),
-              ]}
-            />
-          </Form.Item>
-          <Form.Item name="group_id" label="权限组">
-            <Select
-              placeholder="请选择权限组"
-              options={groups.map((group) => ({ label: group.name, value: group.id }))}
-            />
-          </Form.Item>
-          <Form.Item name="banned" label="账户状态">
-            <Select
-              options={[
-                { label: '正常', value: 0 },
-                { label: '封禁', value: 1 },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item name="commission_type" label="推荐返利类型">
-            <Select
-              options={[
-                { label: '跟随系统设置', value: 0 },
-                { label: '循环返利', value: 1 },
-                { label: '首次返利', value: 2 },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item name="commission_rate" label="推荐返利比例">
-            <InputNumber
-              style={{ width: '100%' }}
-              min={0}
-              max={100}
-              suffix="%"
-              placeholder="请输入推荐返利比例(为空则跟随站点设置返利比例)"
-            />
-          </Form.Item>
-          <Form.Item
-            name="discount"
-            label="专享折扣比例"
-            tooltip="设置后该用户购买任何订阅将始终享受该折扣"
-          >
-            <InputNumber
-              style={{ width: '100%' }}
-              min={0}
-              max={100}
-              suffix="%"
-              placeholder="请输入专享折扣比例"
-            />
-          </Form.Item>
-          <Form.Item name="speed_limit" label="限速">
-            <InputNumber style={{ width: '100%' }} min={0} suffix="Mbps" placeholder="留空则不限制" />
-          </Form.Item>
-          <Form.Item name="is_admin" label="是否管理员" valuePropName="checked">
-            <Switch size="small" />
-          </Form.Item>
-          <Form.Item name="is_staff" label="是否员工" valuePropName="checked">
-            <Switch size="small" />
-          </Form.Item>
-          <Form.Item name="remarks" label="备注">
-            <Input.TextArea rows={4} placeholder="请在这里记录.." />
-          </Form.Item>
-        </Form>
-        </div>
-      </Drawer>
+        onSaved={() => load({ keepPage: true })}
+        plans={plans}
+        groups={groups}
+      />
 
       {/* 流量记录 */}
       <Modal

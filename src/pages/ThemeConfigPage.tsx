@@ -17,6 +17,7 @@ import {
 } from '@ant-design/icons'
 import { fetchThemeConfig, fetchThemes, saveThemeConfig } from '@/api/themes'
 import { saveSystemConfig } from '@/api/settings'
+import StatusTag from '@/components/StatusTag'
 import { errorMessage } from '@/lib/http'
 import type { ThemeConfigField, ThemeInfo } from '@/types/api'
 
@@ -114,17 +115,8 @@ export default function ThemeConfigPage() {
 
   return (
     <div>
-      <div className="v2-alert v2-alert-warning">
-        <p>
-          如果你采用前后分离的方式部署 V2board，那么主题配置将不会生效。了解
-          <a
-            href="https://docs.v2board.com/use/advanced.html#前端分离"
-            target="_blank"
-            rel="noreferrer"
-          >
-            前后分离
-          </a>
-        </p>
+      <div className="v2-alert v2-alert-info">
+        <p>主题配置仅作用于用户前台站点，保存后会立即生效；管理后台样式不会受影响。</p>
       </div>
 
       {error ? <div className="v2-alert v2-alert-danger">{error}</div> : null}
@@ -145,32 +137,39 @@ export default function ThemeConfigPage() {
         themeList.map((theme) => (
           <div key={theme.dirname} className="v2-theme-banner">
             <div>
-              <h3 className="v2-theme-banner-title">{theme.name}</h3>
+              <div className="v2-theme-banner-head">
+                <h3 className="v2-theme-banner-title">{theme.name}</h3>
+                {theme.dirname === active ? (
+                  <StatusTag tone="success">当前启用</StatusTag>
+                ) : null}
+              </div>
               <p className="v2-theme-banner-desc">{theme.description || '前台主题'}</p>
               {theme.version ? (
                 <p className="v2-theme-banner-desc">版本 {theme.version}</p>
               ) : null}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <div className="v2-theme-actions">
+              {theme.dirname !== active ? (
+                <Button
+                  className="v2-theme-pill"
+                  onClick={() => confirmActivate(theme)}
+                >
+                  激活主题
+                </Button>
+              ) : null}
               <Button
                 className="v2-theme-pill"
-                disabled={theme.dirname === active}
-                onClick={() => confirmActivate(theme)}
-              >
-                {theme.dirname === active ? '当前主题' : '激活主题'}
-              </Button>
-              <Button
-                className="v2-theme-pill"
+                icon={<SettingOutlined />}
                 onClick={() => void openSettings(theme)}
               >
-                <SettingOutlined /> 主题设置
+                主题设置
               </Button>
             </div>
           </div>
         ))
       )}
 
-      <p style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
+      <p className="v2-page-note">
         当前生效主题：{currentTheme?.name || active || '—'}。切换主题只修改 frontend_theme 配置，不会影响管理后台。
       </p>
 

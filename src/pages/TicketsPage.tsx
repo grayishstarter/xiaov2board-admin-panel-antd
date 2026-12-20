@@ -1,41 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import {
   App as AntdApp,
-  Badge,
   Button,
   Drawer,
   Flex,
   Grid,
   Input,
+  Segmented,
   Select,
   Skeleton,
-  Radio,
   Table,
-  Tag,
   Typography,
   type TableColumnsType,
 } from 'antd'
-import { MessageOutlined, ReloadOutlined, SearchOutlined, SendOutlined } from '@ant-design/icons'
+import {
+  LineChartOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  SendOutlined,
+  UserOutlined,
+} from '@ant-design/icons'
 import { closeTicket, fetchTicketDetail, fetchTickets, replyTicket } from '@/api/tickets'
 import { fetchUserDetail } from '@/api/users'
 import UserTrafficModal from '@/components/users/UserTrafficModal'
+import UserEditDrawer from '@/components/users/UserEditDrawer'
 import TicketMessageContent from '@/components/tickets/TicketMessageContent'
+import StatusTag, { type StatusTone } from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
+import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
 import { errorMessage } from '@/lib/http'
 import { formatDate } from '@/lib/format'
 import type { Ticket, TicketDetail, User } from '@/types/api'
 
 const DETAIL_POLL_INTERVAL_MS = 10_000
 
-const LEVEL_MAP: Record<number, { label: string; color: string }> = {
-  0: { label: '低', color: 'default' },
-  1: { label: '中', color: 'warning' },
-  2: { label: '高', color: 'error' },
+const LEVEL_MAP: Record<number, { label: string; tone: StatusTone }> = {
+  0: { label: '低', tone: 'neutral' },
+  1: { label: '中', tone: 'warning' },
+  2: { label: '高', tone: 'danger' },
 }
 
-function levelInfo(level: number) {
-  return LEVEL_MAP[Number(level)] || { label: `等级 ${level}`, color: 'default' }
+function levelInfo(level: number): { label: string; tone: StatusTone } {
+  return LEVEL_MAP[Number(level)] || { label: `等级 ${level}`, tone: 'neutral' }
 }
 
 /** 比较工单详情是否变化，轮询返回相同数据时复用旧 state，避免无意义重渲染 */
@@ -62,10 +69,10 @@ function isSameTicketDetail(prev: TicketDetail, next: TicketDetail): boolean {
 }
 
 export default function TicketsPage() {
-  const navigate = useNavigate()
   const { message, modal } = AntdApp.useApp()
   const screens = Grid.useBreakpoint()
   const isDesktop = screens.md ?? window.innerWidth >= 768
+  const drawerSize = useResponsiveDrawerSize('detail')
   const coarsePointer =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -90,6 +97,7 @@ export default function TicketsPage() {
   const [error, setError] = useState('')
 
   const [detailOpen, setDetailOpen] = useState(false)
+  const [userEditOpen, setUserEditOpen] = useState(false)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [detail, setDetail] = useState<TicketDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -233,6 +241,7 @@ export default function TicketsPage() {
     lastScrolledTicketRef.current = null
     setActiveId(ticket.id)
     setDetailOpen(true)
+    setUserEditOpen(false)
     setDetail(null)
     setUserInfo(null)
     setReplyText('')
@@ -244,6 +253,30 @@ export default function TicketsPage() {
       .catch(() => {
         if (activeIdRef.current === ticket.id) setUserInfo(null)
       })
+  }
+
+  const openUserEdit = async (ticketDetail: TicketDetail) => {
+    if (!userInfo) {
+      try {
+        const info = await fetchUserDetail(ticketDetail.user_id)
+        if (activeIdRef.current !== ticketDetail.id) return
+        setUserInfo(info)
+      } catch (err) {
+        message.error(errorMessage(err) || '用户信息加载失败')
+        return
+      }
+    }
+    setUserEditOpen(true)
+  }
+
+  const refreshTicketUserInfo = async (ticketDetail: TicketDetail) => {
+    try {
+      const info = await fetchUserDetail(ticketDetail.user_id)
+      if (activeIdRef.current === ticketDetail.id) setUserInfo(info)
+    } catch {
+      // 用户详情刷新失败不影响工单继续使用
+    }
+    if (activeIdRef.current === ticketDetail.id) await loadDetail(ticketDetail.id)
   }
 
   // 打开详情时每 10 秒刷新一次
@@ -346,73 +379,101 @@ export default function TicketsPage() {
     {
       title: '#',
       dataIndex: 'id',
-      width: 70,
-      render: (value: number) => <Typography.Text type="secondary">{value}</Typography.Text>,
+      width: 60,
+      render: (value: number) => <span className="v2-id-text">{value}</span>,
     },
     {
       title: '主题',
       dataIndex: 'subject',
-      render: (value: string) => <Typography.Text strong>{value}</Typography.Text>,
+      render: (value: string, ticket) => (
+        <button
+          type="button"
+          className="v2-subject-link"
+          onClick={() => void openDetail(ticket)}
+        >
+          {value}
+        </button>
+      ),
     },
     {
       title: '级别',
       dataIndex: 'level',
-      width: 80,
+      width: 70,
       render: (value: number) => {
         const info = levelInfo(value)
-        return <Tag color={info.color}>{info.label}</Tag>
+        return (
+          <StatusTag tone={info.tone} dot={false}>
+            {info.label}
+          </StatusTag>
+        )
       },
     },
     {
       title: '工单状态',
       dataIndex: 'reply_status',
       key: 'reply_status',
-      width: 110,
+      width: 106,
       render: (value: number, ticket: Ticket) => {
         // 已关闭工单只展示关闭状态，不再展示待回复/已回复
-        if (Number(ticket.status) === 1) return <Badge status="success" text="已关闭" />
+        if (Number(ticket.status) === 1) {
+          return <StatusTag tone="neutral">已关闭</StatusTag>
+        }
         return Number(value) === 1 ? (
-          <Badge status="processing" text="已回复" />
+          <StatusTag tone="success">已回复</StatusTag>
         ) : (
-          <Badge status="error" text="待回复" />
+          <StatusTag tone="warning">待回复</StatusTag>
         )
       },
     },
     {
       title: '创建时间',
       dataIndex: 'created_at',
-      width: 160,
+      width: 140,
       render: (value: number) => (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(value)}
-        </Typography.Text>
+        </span>
       ),
     },
     {
       title: '最后回复',
       dataIndex: 'updated_at',
-      width: 160,
+      width: 140,
       render: (value: number) => (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(value)}
-        </Typography.Text>
+        </span>
       ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 116,
       align: 'right',
       fixed: 'right',
       render: (_, ticket) => (
-        <Flex gap={4} justify="flex-end">
-          <Button size="small" icon={<MessageOutlined />} onClick={() => void openDetail(ticket)}>
+        <Flex align="center" justify="flex-end">
+          <Button
+            type="link"
+            size="small"
+            style={{ padding: 0, height: 'auto', fontSize: 13 }}
+            onClick={() => void openDetail(ticket)}
+          >
             查看
           </Button>
           {Number(ticket.status) !== 1 ? (
-            <Button size="small" danger onClick={() => askClose(ticket)}>
-              关闭
-            </Button>
+            <>
+              <span className="v2-action-sep" aria-hidden="true" />
+              <Button
+                type="link"
+                size="small"
+                danger
+                style={{ padding: 0, height: 'auto', fontSize: 13 }}
+                onClick={() => askClose(ticket)}
+              >
+                关闭
+              </Button>
+            </>
           ) : null}
         </Flex>
       ),
@@ -427,13 +488,14 @@ export default function TicketsPage() {
 
       <div className="v2-block">
         <div className="v2-block-toolbar">
-          <Radio.Group
+          <Segmented
             value={Number(statusTab)}
-            onChange={(event) => changeStatus(String(event.target.value))}
-          >
-            <Radio.Button value={0}>已开启</Radio.Button>
-            <Radio.Button value={1}>已关闭</Radio.Button>
-          </Radio.Group>
+            onChange={(value) => changeStatus(String(value))}
+            options={[
+              { label: '已开启', value: 0 },
+              { label: '已关闭', value: 1 },
+            ]}
+          />
           <div className="v2-block-toolbar-right">
             {Number(statusTab) !== 1 ? (
               <Select
@@ -467,7 +529,7 @@ export default function TicketsPage() {
           columns={columns}
           dataSource={tickets}
           loading={loading}
-          scroll={{ x: 1000 }}
+          scroll={{ x: 972 }}
           locale={{
             emptyText: (
               <TableEmpty description="没有符合条件的工单，切换状态或回复状态筛选查看其他工单" />
@@ -498,10 +560,11 @@ export default function TicketsPage() {
           activeIdRef.current = null
           detailSeq.current += 1
           setDetailOpen(false)
+          setUserEditOpen(false)
           setActiveId(null)
           setDetail(null)
         }}
-        size={isDesktop ? '35%' : '100%'}
+        size={drawerSize}
         // 桌面端保留焦点陷阱；移动端/触屏虚拟键盘与视口变化时避免焦点被强制拉回第一个按钮
         focusable={{ trap: isDesktop && !coarsePointer }}
         styles={{
@@ -520,14 +583,16 @@ export default function TicketsPage() {
           detail ? (
             <Flex align="center" gap={8} wrap>
               <span>{detail.subject}</span>
-              <Tag color={levelInfo(detail.level).color}>级别：{levelInfo(detail.level).label}</Tag>
-              <Tag color={Number(detail.status) === 1 ? 'default' : 'success'}>
+              <StatusTag tone={levelInfo(detail.level).tone} dot={false}>
+                级别：{levelInfo(detail.level).label}
+              </StatusTag>
+              <StatusTag tone={Number(detail.status) === 1 ? 'neutral' : 'success'}>
                 {Number(detail.status) === 1 ? '已关闭' : '已开启'}
-              </Tag>
+              </StatusTag>
               {Number(detail.status) !== 1 ? (
-                <Tag color={Number(detail.reply_status) === 1 ? 'blue' : 'warning'}>
+                <StatusTag tone={Number(detail.reply_status) === 1 ? 'info' : 'warning'}>
                   {Number(detail.reply_status) === 1 ? '已回复' : '待回复'}
-                </Tag>
+                </StatusTag>
               ) : null}
             </Flex>
           ) : (
@@ -536,47 +601,44 @@ export default function TicketsPage() {
         }
       >
         {detail ? (
-          <Flex
-            justify="space-between"
-            align="center"
-            wrap
-            gap={8}
-            style={{
-              flexShrink: 0,
-              padding: '8px 20px',
-              borderBottom: '1px solid var(--v2-border)',
-              fontSize: 12,
-            }}
-          >
-            <Typography.Text type="secondary">
-              工单 #{detail.id} · {userInfo?.email || `用户 #${detail.user_id}`} ·{' '}
-              {formatDate(detail.created_at)}
-            </Typography.Text>
-            <Flex gap={12}>
-              <Button
-                type="link"
-                size="small"
-                style={{ padding: 0 }}
-                onClick={() => {
-                  if (userInfo?.email) {
-                    navigate(`/users?q=${encodeURIComponent(userInfo.email)}`)
-                  } else {
-                    navigate(`/users?user_id=${detail.user_id}`)
-                  }
-                }}
-              >
-                用户管理
-              </Button>
-              <Button
-                type="link"
-                size="small"
-                style={{ padding: 0 }}
-                onClick={() => setTrafficOpen(true)}
-              >
-                TA 的流量记录
-              </Button>
-            </Flex>
-          </Flex>
+          <>
+            <div className="v2-ticket-meta">
+              <span>工单 #{detail.id}</span>
+              <span className="v2-ticket-meta-dot" aria-hidden="true">
+                ·
+              </span>
+              <span>{formatDate(detail.created_at)}</span>
+            </div>
+            <div className="v2-ticket-userbar">
+              <div className="v2-ticket-user">
+                <span className="v2-ticket-avatar" aria-hidden="true">
+                  {(userInfo?.email || 'U').trim().charAt(0).toUpperCase()}
+                </span>
+                <div className="v2-ticket-user-meta">
+                  <span className="v2-ticket-user-email" title={userInfo?.email}>
+                    {userInfo?.email || `用户 #${detail.user_id}`}
+                  </span>
+                  <span className="v2-ticket-user-id">用户 ID {detail.user_id}</span>
+                </div>
+              </div>
+              <div className="v2-ticket-user-actions">
+                <Button
+                  size="small"
+                  icon={<UserOutlined />}
+                  onClick={() => void openUserEdit(detail)}
+                >
+                  查看用户
+                </Button>
+                <Button
+                  size="small"
+                  icon={<LineChartOutlined />}
+                  onClick={() => setTrafficOpen(true)}
+                >
+                  流量记录
+                </Button>
+              </div>
+            </div>
+          </>
         ) : null}
 
         <div
@@ -596,31 +658,16 @@ export default function TicketsPage() {
           ) : messages.length ? (
             <Flex vertical gap={16}>
               {messages.map((item) => (
-                <Flex key={item.id} justify={item.is_me ? 'flex-end' : 'flex-start'}>
-                  <div style={{ maxWidth: '85%' }}>
-                    <Typography.Text
-                      type="secondary"
-                      style={{ fontSize: 12, display: 'block', textAlign: item.is_me ? 'right' : 'left', marginBottom: 4 }}
-                    >
-                      {item.is_me ? '管理员回复' : `用户 #${item.user_id}`} · {formatDate(item.created_at)}
-                    </Typography.Text>
-                    <div
-                      style={{
-                        padding: '10px 14px',
-                        borderRadius: 14,
-                        fontSize: 14,
-                        lineHeight: 1.6,
-                        whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-word',
-                        background: item.is_me ? 'var(--v2-primary)' : 'var(--v2-bg-container)',
-                        color: item.is_me ? 'var(--v2-primary-contrast)' : 'var(--v2-text)',
-                        border: item.is_me
-                          ? '1px solid var(--v2-primary)'
-                          : '1px solid var(--v2-border-strong)',
-                      }}
-                    >
-                      <TicketMessageContent content={item.message} />
-                    </div>
+                <Flex
+                  key={item.id}
+                  vertical
+                  className={`v2-ticket-msg${item.is_me ? ' is-me' : ''}`}
+                >
+                  <div className="v2-ticket-msg-meta">
+                    {item.is_me ? '管理员回复' : `用户 #${item.user_id}`} · {formatDate(item.created_at)}
+                  </div>
+                  <div className="v2-ticket-bubble">
+                    <TicketMessageContent content={item.message} />
                   </div>
                 </Flex>
               ))}
@@ -659,14 +706,7 @@ export default function TicketsPage() {
               }
             }}
           />
-          <Flex justify="space-between" align="center" style={{ marginTop: 10 }} gap={8}>
-            {detail && Number(detail.status) !== 1 ? (
-              <Button danger onClick={() => askClose(detail)}>
-                关闭工单
-              </Button>
-            ) : (
-              <span />
-            )}
+          <Flex justify="flex-end" align="center" style={{ marginTop: 10 }} gap={8}>
             <Button type="primary" icon={<SendOutlined />} loading={replying} disabled={!detail} onClick={() => void submitReply()}>
               发送回复
             </Button>
@@ -678,6 +718,13 @@ export default function TicketsPage() {
         open={trafficOpen}
         user={detail ? { id: detail.user_id, email: userInfo?.email } : null}
         onClose={() => setTrafficOpen(false)}
+      />
+
+      <UserEditDrawer
+        open={userEditOpen}
+        user={userInfo}
+        onClose={() => setUserEditOpen(false)}
+        onSaved={detail ? () => refreshTicketUserInfo(detail) : undefined}
       />
     </div>
   )

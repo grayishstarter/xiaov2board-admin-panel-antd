@@ -13,7 +13,6 @@ import {
   Row,
   Select,
   Table,
-  Tag,
   Typography,
   type TableColumnsType,
 } from 'antd'
@@ -31,6 +30,8 @@ import { fetchPlans } from '@/api/plans'
 import { errorMessage, saveBlob } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
+import RowActions from '@/components/RowActions'
+import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
 import { formatDate, formatMoney } from '@/lib/format'
 import type { Giftcard, Plan } from '@/types/api'
@@ -411,35 +412,43 @@ export default function GiftcardsPage() {
     {
       title: '#',
       dataIndex: 'id',
-      width: 70,
-      render: (value: number) => <Typography.Text type="secondary">{value}</Typography.Text>,
+      width: 60,
+      render: (value: number) => <span className="v2-id-text">{value}</span>,
     },
-    { title: '名称', dataIndex: 'name', width: 160 },
+    { title: '名称', dataIndex: 'name', width: 140 },
     {
       title: '类型',
       dataIndex: 'type',
-      width: 110,
-      render: (value: number) => <Tag>{TYPE_LABELS[Number(value)] || value}</Tag>,
+      width: 112,
+      render: (value: number) => (
+        <StatusTag tone="neutral" dot={false}>
+          {TYPE_LABELS[Number(value)] || value}
+        </StatusTag>
+      ),
     },
     {
       title: '数值',
       key: 'value',
-      width: 140,
-      render: (_, card) => valueText(card),
+      width: 118,
+      align: 'right',
+      render: (_, card) => <span className="v2-num-cell">{valueText(card)}</span>,
     },
     {
       title: '套餐',
       key: 'plan',
-      width: 140,
+      width: 110,
       render: (_, card) =>
         Number(card.type) === 5 ? planMap.get(Number(card.plan_id)) || `#${card.plan_id}` : '—',
     },
     {
       title: '卡密',
       dataIndex: 'code',
+      width: 160,
       render: (code: string) => (
         <Flex align="center" gap={4}>
-          <code>{code}</code>
+          <code className="v2-mono" style={{ whiteSpace: 'nowrap' }}>
+            {code}
+          </code>
           <Button
             type="text"
             size="small"
@@ -461,14 +470,12 @@ export default function GiftcardsPage() {
     {
       title: '剩余次数',
       key: 'limit',
-      width: 150,
+      width: 128,
       render: (_, card) => (
         <>
-          {card.limit_use === null ? '无限' : card.limit_use}
+          <span className="v2-num-cell">{card.limit_use === null ? '无限' : card.limit_use}</span>
           {usedCount(card) ? (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              （已兑换 {usedCount(card)}）
-            </Typography.Text>
+            <span className="v2-cell-sub">已兑换 {usedCount(card)}</span>
           ) : null}
         </>
       ),
@@ -476,35 +483,35 @@ export default function GiftcardsPage() {
     {
       title: '有效期',
       key: 'validity',
-      width: 250,
+      width: 236,
       render: (_, card) => (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(card.started_at)} ~ {formatDate(card.ended_at)}
-        </Typography.Text>
+        </span>
       ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 68,
       align: 'right',
       fixed: 'right',
       render: (_, card) => (
-        <Flex gap={4} justify="flex-end">
-          <Button
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => {
+        <RowActions
+          items={[
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { type: 'divider' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]}
+          onAction={(key) => {
+            if (key === 'edit') {
               setEditing(card)
               setDialogOpen(true)
-            }}
-          >
-            编辑
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(card)}>
-            删除
-          </Button>
-        </Flex>
+            }
+            if (key === 'delete') remove(card)
+          }}
+          label={`${card.name} 更多操作`}
+        />
       ),
     },
   ]
@@ -514,6 +521,7 @@ export default function GiftcardsPage() {
       <div className="v2-block">
         <div className="v2-block-toolbar">
           <Button
+            type="primary"
             icon={<PlusOutlined />}
             onClick={() => {
               setEditing(null)
@@ -534,7 +542,7 @@ export default function GiftcardsPage() {
           columns={columns}
           dataSource={cards}
           loading={loading}
-          scroll={{ x: 1200 }}
+          scroll={{ x: 1132 }}
           locale={{ emptyText: <TableEmpty description="还没有礼品卡，生成礼品卡后用户可在前台兑换余额、时长、流量或订阅" /> }}
           styles={{ pagination: { root: { margin: '12px 0', padding: '0 16px' } } }}
           pagination={{

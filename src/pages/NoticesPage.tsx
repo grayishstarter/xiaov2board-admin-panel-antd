@@ -15,6 +15,7 @@ import {
 } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { dropNotice, fetchNotices, saveNotice, toggleNotice } from '@/api/notices'
+import RowActions from '@/components/RowActions'
 import TableEmpty from '@/components/TableEmpty'
 import { errorMessage } from '@/lib/http'
 import { formatDate } from '@/lib/format'
@@ -127,13 +128,13 @@ export default function NoticesPage() {
     {
       title: '#',
       dataIndex: 'id',
-      width: 70,
-      render: (value: number) => <Typography.Text type="secondary">{value}</Typography.Text>,
+      width: 60,
+      render: (value: number) => <span className="v2-id-text">{value}</span>,
     },
     {
       title: '显示',
       key: 'show',
-      width: 80,
+      width: 72,
       render: (_, notice) => (
         <Switch
           size="small"
@@ -156,37 +157,43 @@ export default function NoticesPage() {
         notice.tags?.length ? (
           <Flex gap={4} wrap>
             {notice.tags.map((tag) => (
-              <Tag key={tag}>{tag}</Tag>
+              <Tag key={tag} style={{ marginInlineEnd: 0 }}>
+                {tag}
+              </Tag>
             ))}
           </Flex>
         ) : (
-          <Typography.Text type="secondary">—</Typography.Text>
+          <span className="v2-cell-sub" style={{ marginTop: 0 }}>—</span>
         ),
     },
     {
       title: '创建时间',
       dataIndex: 'created_at',
-      width: 170,
+      width: 160,
       render: (value: number) => (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(value)}
-        </Typography.Text>
+        </span>
       ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 68,
       align: 'right',
       render: (_, notice) => (
-        <Flex gap={4} justify="flex-end">
-          <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(notice)}>
-            编辑
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(notice)}>
-            删除
-          </Button>
-        </Flex>
+        <RowActions
+          items={[
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { type: 'divider' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]}
+          onAction={(key) => {
+            if (key === 'edit') openEdit(notice)
+            if (key === 'delete') remove(notice)
+          }}
+          label={`${notice.title} 更多操作`}
+        />
       ),
     },
   ]
@@ -195,7 +202,7 @@ export default function NoticesPage() {
     <div>
       <div className="v2-block">
         <div className="v2-block-toolbar">
-          <Button icon={<PlusOutlined />} onClick={openCreate}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             添加公告
           </Button>
           <div className="v2-block-toolbar-right">

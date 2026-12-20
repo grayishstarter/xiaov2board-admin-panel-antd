@@ -48,6 +48,7 @@ import { errorMessage } from '@/lib/http'
 import { formatDate } from '@/lib/format'
 import { renderMarkdown } from '@/lib/markdown'
 import { usePendingIds } from '@/hooks/usePendingIds'
+import RowActions from '@/components/RowActions'
 import TableEmpty from '@/components/TableEmpty'
 import type { KnowledgeSummary } from '@/types/api'
 
@@ -311,15 +312,15 @@ export default function KnowledgePage() {
       ),
     },
     {
-      title: '文章 ID',
+      title: 'ID',
       dataIndex: 'id',
-      width: 90,
-      render: (value: number) => <Typography.Text type="secondary">{value}</Typography.Text>,
+      width: 68,
+      render: (value: number) => <span className="v2-id-text">{value}</span>,
     },
     {
       title: '显示',
       key: 'show',
-      width: 80,
+      width: 72,
       render: (_, article) => (
         <Switch
           size="small"
@@ -337,34 +338,40 @@ export default function KnowledgePage() {
     {
       title: '分类',
       dataIndex: 'category',
-      width: 160,
-      render: (value: string | number) => <Tag>{value}</Tag>,
+      width: 140,
+      render: (value: string | number) => (
+        <Tag style={{ marginInlineEnd: 0 }}>{value}</Tag>
+      ),
     },
     {
       title: '更新时间',
       dataIndex: 'updated_at',
-      width: 170,
+      width: 160,
       render: (value: number) => (
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(value)}
-        </Typography.Text>
+        </span>
       ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 160,
+      width: 68,
       align: 'right',
       fixed: 'right',
       render: (_, article) => (
-        <Flex gap={4} justify="flex-end">
-          <Button size="small" icon={<EditOutlined />} onClick={() => void openEdit(article)}>
-            编辑
-          </Button>
-          <Button size="small" danger icon={<DeleteOutlined />} onClick={() => remove(article)}>
-            删除
-          </Button>
-        </Flex>
+        <RowActions
+          items={[
+            { key: 'edit', icon: <EditOutlined />, label: '编辑' },
+            { type: 'divider' },
+            { key: 'delete', icon: <DeleteOutlined />, label: '删除', danger: true },
+          ]}
+          onAction={(key) => {
+            if (key === 'edit') void openEdit(article)
+            if (key === 'delete') remove(article)
+          }}
+          label={`${article.title} 更多操作`}
+        />
       ),
     },
   ]
@@ -384,8 +391,8 @@ export default function KnowledgePage() {
       ) : (
         <div className="v2-block">
           <div className="v2-block-toolbar">
-            <Button icon={<PlusOutlined />} onClick={openCreate}>
-              新增
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              新增文章
             </Button>
             <div className="v2-block-toolbar-right">
               <Button icon={<ReloadOutlined spin={loading} />} disabled={loading} onClick={() => void refresh()}>
@@ -398,7 +405,7 @@ export default function KnowledgePage() {
             columns={columns}
             dataSource={articles}
             loading={loading}
-            scroll={{ x: 980 }}
+            scroll={{ x: 900 }}
             pagination={false}
             locale={{
               emptyText: <TableEmpty description="知识库还是空的，新增一篇文章后用户即可在前台帮助中心查看" />,

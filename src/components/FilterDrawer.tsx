@@ -6,12 +6,12 @@ import {
   Divider,
   Drawer,
   Flex,
-  Grid,
   Input,
   Select,
 } from 'antd'
 import { DeleteOutlined, FilterOutlined, PlusOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
+import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
 import type { FilterRule } from '@/types/api'
 
 export interface FilterKeyOption {
@@ -35,8 +35,7 @@ interface FilterDrawerProps {
 
 export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
   const { message } = AntdApp.useApp()
-  const screens = Grid.useBreakpoint()
-  const isDesktop = screens.lg ?? window.innerWidth >= 992
+  const drawerSize = useResponsiveDrawerSize('filter')
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<FilterRule[]>([])
 
@@ -78,7 +77,7 @@ export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
 
   const submit = () => {
     if (draft.some((item) => String(item.value ?? '').trim() === '')) {
-      message.error('欲检索内容不能为空')
+      message.error('筛选内容不能为空')
       return
     }
     onOk(draft)
@@ -88,13 +87,13 @@ export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
   return (
     <>
       <Button type={value.length > 0 ? 'primary' : 'default'} icon={<FilterOutlined />} onClick={show}>
-        过滤器
+        筛选
       </Button>
       <Drawer
         open={open}
         onClose={() => setOpen(false)}
-        title="过滤器"
-        size={isDesktop ? '35%' : '100%'}
+        title="筛选条件"
+        size={drawerSize}
         footer={
           <Flex justify="space-between" align="center" gap={8}>
             <Button danger disabled={!draft.length} onClick={reset}>
@@ -103,7 +102,7 @@ export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
             <Flex gap={8}>
               <Button onClick={() => setOpen(false)}>取消</Button>
               <Button type="primary" onClick={submit}>
-                检索
+                应用筛选
               </Button>
             </Flex>
           </Flex>
@@ -129,7 +128,7 @@ export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
                 </Divider>
                 <Flex vertical gap={12}>
                   <div>
-                    <label style={{ display: 'block', marginBottom: 4 }}>字段名</label>
+                    <label className="v2-field-label">字段名</label>
                     <Select
                       style={{ width: '100%' }}
                       aria-label="字段名"
@@ -139,7 +138,7 @@ export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
                     />
                   </div>
                   <div>
-                    <label style={{ display: 'block', marginBottom: 4 }}>条件</label>
+                    <label className="v2-field-label">条件</label>
                     <Select
                       style={{ width: '100%' }}
                       aria-label="条件"
@@ -149,11 +148,11 @@ export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
                     />
                   </div>
                   <div>
-                    <label style={{ display: 'block', marginBottom: 4 }}>欲检索内容</label>
+                    <label className="v2-field-label">筛选内容</label>
                     {spec?.type === 'select' ? (
                       <Select
                         style={{ width: '100%' }}
-                        aria-label="欲检索内容"
+                        aria-label="筛选内容"
                         placeholder="请选择值"
                         value={rule.value === '' ? undefined : rule.value}
                         options={(spec.options || []).map((item) => ({
@@ -165,7 +164,7 @@ export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
                     ) : spec?.type === 'date' ? (
                       <DatePicker
                         style={{ width: '100%' }}
-                        aria-label="欲检索内容"
+                        aria-label="筛选内容"
                         showTime={{ defaultValue: dayjs().hour(0).minute(0).second(0) }}
                         value={rule.value ? dayjs(Number(rule.value) * 1000) : null}
                         onChange={(date) =>
@@ -174,7 +173,7 @@ export default function FilterDrawer({ value, keys, onOk }: FilterDrawerProps) {
                       />
                     ) : (
                       <Input
-                        aria-label="欲检索内容"
+                        aria-label="筛选内容"
                         placeholder="值"
                         value={String(rule.value ?? '')}
                         onChange={(event) => updateCondition(index, { value: event.target.value })}
