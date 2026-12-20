@@ -177,6 +177,12 @@ php /tmp/admin-direct/install.php /www/wwwroot/your-panel
 
 更新后刷新后台页面即可；若浏览器或 CDN 缓存了旧 `umi.js`，需要强制刷新或清理缓存。详细教程与回滚方式见 [`docs/REPLACE_DEFAULT_ADMIN.md`](docs/REPLACE_DEFAULT_ADMIN.md)。
 
+### 测试环境部署备份规则
+
+- 每次覆盖部署测试环境前，将当前 `public/assets/admin/` 完整备份到 `.claude/deploy-backups/admin-<时间戳>/`，时间戳格式为 `YYYYMMDDHHmmss`。
+- 本地部署备份仅保留最近 2 份，完成新备份后立即清理更早的目录，避免备份持续堆积。
+- 面板内的 `storage/app/admin-direct-backup/` 为原版资源首次备份，不纳入上述滚动清理，确需释放空间时再手动删除。
+
 ### 旧版 Blade 替换方案
 
 仓库保留了固定入口 Blade 方案相关脚本，便于需要自定义独立入口的场景：
