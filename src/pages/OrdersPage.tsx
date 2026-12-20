@@ -564,9 +564,7 @@ export default function OrdersPage() {
                 {statusPending ? (
                   <LoadingOutlined style={{ fontSize: 12 }} />
                 ) : (
-                  <span className="v2-cell-sub" style={{ display: 'inline', marginTop: 0, fontSize: 11 }}>
-                    标记为 <DownOutlined style={{ fontSize: 10 }} />
-                  </span>
+                  <DownOutlined style={{ fontSize: 10, color: 'var(--v2-text-tertiary)' }} />
                 )}
               </span>
             </Dropdown>
@@ -789,45 +787,54 @@ export default function OrdersPage() {
               <Descriptions.Item label="更新时间">{formatOrderDetailTime(detailOrder.updated_at)}</Descriptions.Item>
             </Descriptions>
 
-            {detailOrder.invite_user_id && Number(detailOrder.status) === 3 ? (
+            {(detailOrder.invite_user_id && Number(detailOrder.status) === 3) ||
+            hasOrderCommission(detailOrder) ? (
               <>
                 <Divider style={{ margin: '16px 0' }} />
                 <Descriptions column={1} size="small" bordered styles={{ label: { width: 120 } }}>
-                  <Descriptions.Item label="邀请人">
-                    {detailOrder.invite_user_email ? (
-                      <Tooltip title="查看TA邀请的人">
-                        <Button
-                          type="link"
-                          size="small"
-                          style={{ padding: 0, height: 'auto' }}
-                          onClick={() =>
-                            navigate(
-                              `/users?filters=${encodeURIComponent(
-                                JSON.stringify([
-                                  { key: 'invite_by_email', condition: '模糊', value: detailOrder.invite_user_email },
-                                ]),
-                              )}`,
-                            )
-                          }
-                        >
-                          {detailOrder.invite_user_email}
-                        </Button>
-                      </Tooltip>
-                    ) : (
-                      `#${detailOrder.invite_user_id}`
-                    )}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="佣金金额">
-                    {formatMoney(detailOrder.commission_balance)}
-                  </Descriptions.Item>
-                  {detailOrder.actual_commission_balance ? (
+                  {detailOrder.invite_user_id && Number(detailOrder.status) === 3 ? (
+                    <Descriptions.Item label="邀请人">
+                      {detailOrder.invite_user_email ? (
+                        <Tooltip title="查看TA邀请的人">
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ padding: 0, height: 'auto' }}
+                            onClick={() =>
+                              navigate(
+                                `/users?filters=${encodeURIComponent(
+                                  JSON.stringify([
+                                    { key: 'invite_by_email', condition: '模糊', value: detailOrder.invite_user_email },
+                                  ]),
+                                )}`,
+                              )
+                            }
+                          >
+                            {detailOrder.invite_user_email}
+                          </Button>
+                        </Tooltip>
+                      ) : (
+                        `#${detailOrder.invite_user_id}`
+                      )}
+                    </Descriptions.Item>
+                  ) : null}
+                  {hasOrderCommission(detailOrder) ? (
+                    <Descriptions.Item label="佣金金额">
+                      {formatMoney(detailOrder.commission_balance)}
+                    </Descriptions.Item>
+                  ) : null}
+                  {hasOrderCommission(detailOrder) && detailOrder.actual_commission_balance ? (
                     <Descriptions.Item label="实际发放">
                       {formatMoney(detailOrder.actual_commission_balance)}
                     </Descriptions.Item>
                   ) : null}
-                  <Descriptions.Item label="佣金状态">
-                    {commissionStatus(detailOrder.commission_status).label}
-                  </Descriptions.Item>
+                  {hasOrderCommission(detailOrder) ? (
+                    <Descriptions.Item label="佣金状态">
+                      <StatusTag tone={commissionTone(Number(detailOrder.commission_status))}>
+                        {commissionStatus(detailOrder.commission_status).label}
+                      </StatusTag>
+                    </Descriptions.Item>
+                  ) : null}
                 </Descriptions>
               </>
             ) : null}
