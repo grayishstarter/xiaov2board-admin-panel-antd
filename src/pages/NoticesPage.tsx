@@ -15,6 +15,7 @@ import {
 } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { dropNotice, fetchNotices, saveNotice, toggleNotice } from '@/api/notices'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
 import TableEmpty from '@/components/TableEmpty'
@@ -25,6 +26,7 @@ import { usePendingIds } from '@/hooks/usePendingIds'
 import type { Notice } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 interface NoticeFormValues {
   title: string
@@ -43,6 +45,7 @@ const NOTICES_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function NoticesPage() {
   const tablePrefs = useTablePrefs('notices', NOTICES_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
   const [form] = Form.useForm<NoticeFormValues>()
   const [notices, setNotices] = useState<Notice[]>([])
@@ -221,20 +224,77 @@ export default function NoticesPage() {
             添加公告
           </Button>
           <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={NOTICES_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={NOTICES_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <RefreshButton loading={loading} onClick={() => void load()} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         {loading && !notices.length ? (
           <TableSkeleton rows={5} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading}>
+            {notices.length ? (
+              notices.map((notice) => (
+                <div key={notice.id} className="v2-mobile-card">
+                  <div className="v2-mobile-card-head">
+                    <span className="v2-mobile-card-title" title={notice.title}>
+                      {notice.title}
+                    </span>
+                    <Switch
+                      size="small"
+                      checked={Number(notice.show) === 1}
+                      loading={pendingIds.has(String(notice.id))}
+                      onChange={() => void toggle(notice)}
+                    />
+                  </div>
+                  <div className="v2-mobile-card-meta">
+                    <span className="v2-id-text">#{notice.id}</span>
+                    <span>创建 {formatDate(notice.created_at)}</span>
+                  </div>
+                  {notice.tags?.length ? (
+                    <div className="v2-mobile-card-tags">
+                      {notice.tags.map((tag) => (
+                        <Tag key={tag}>{tag}</Tag>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="v2-mobile-card-foot">
+                    <span className="v2-mobile-card-sub">
+                      {Number(notice.show) === 1 ? '前台显示中' : '已隐藏'}
+                    </span>
+                    <RowTextActions
+                      items={[
+                        { key: 'edit', label: '编辑' },
+                        { key: 'delete', label: '删除', danger: true },
+                      ]}
+                      onAction={(key) => {
+                        if (key === 'edit') openEdit(notice)
+                        if (key === 'delete') remove(notice)
+                      }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <TableEmpty
+                description="还没有公告，发布第一条公告后用户登录前台即可看到"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
+                    发布公告
+                  </Button>
+                }
+              />
+            )}
+          </MobileCardList>
         ) : (
         <Table<Notice>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}

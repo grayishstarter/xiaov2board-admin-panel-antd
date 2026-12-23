@@ -77,6 +77,14 @@ export function formatDate(value: number | string | null | undefined, withTime =
   return parsed.format(withTime ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD')
 }
 
+/** 完整日期时间（精确到秒），用于账户到期与注册时间等需要精确展示的字段 */
+export function formatDateTime(value: number | string | null | undefined): string {
+  if (!value) return '—'
+  const parsed = dayjs(toMillis(value))
+  if (!parsed.isValid()) return '—'
+  return parsed.format('YYYY-MM-DD HH:mm:ss')
+}
+
 /** 毫秒时间戳格式化为 HH:mm:ss，用于轮询“上次更新”提示 */
 export function formatClock(value: number | null | undefined): string {
   if (value === null || value === undefined) return '—'

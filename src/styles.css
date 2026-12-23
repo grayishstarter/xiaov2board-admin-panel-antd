@@ -1865,6 +1865,7 @@ a {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.45;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1890,6 +1891,28 @@ a {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+.v2-mobile-card-grid > div > .ant-switch,
+.v2-mobile-card-grid > div > .v2-status,
+.v2-mobile-card-grid > div > .v2-mobile-card-inline {
+  align-self: flex-start;
+}
+
+.v2-mobile-card-grid > .is-full {
+  grid-column: 1 / -1;
+}
+
+.v2-mobile-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.v2-mobile-card-tags > span,
+.v2-mobile-card-tags > .ant-tag {
+  margin-inline-end: 0;
 }
 
 .v2-mobile-card-grid span {
@@ -1932,15 +1955,54 @@ a {
 }
 
 @media (max-width: 767.98px) {
-  .v2-block-toolbar-right {
+  .v2-block-toolbar .ant-btn {
+    padding-inline: 10px;
+  }
+
+  .v2-ticket-toolbar .v2-block-toolbar-right {
     width: 100%;
     margin-left: 0;
     justify-content: flex-end;
   }
 
   .v2-ticket-search {
-    flex: 1 1 140px;
+    flex: 1 1 120px;
     width: auto;
-    min-width: 140px;
+    min-width: 120px;
+  }
+
+  .v2-node-toolbar > .v2-node-create-btn {
+    order: 1;
+  }
+
+  .v2-node-toolbar > .v2-block-toolbar-right {
+    order: 2;
+  }
+
+  .v2-node-toolbar > .v2-node-search-input {
+    order: 3;
+    flex: 1 1 100%;
+  }
+
+  .v2-node-toolbar > .v2-node-filter-select {
+    order: 4;
+    flex: 1 1 140px;
+    min-width: 0;
+    width: auto !important;
+  }
+
+  .v2-node-toolbar > .v2-node-reset-btn {
+    order: 5;
+  }
+
+  /* 移动端表单控件字号至少 16px，避免 iOS Safari 聚焦时自动缩放页面 */
+  input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
+  textarea:not(:disabled) {
+    font-size: 16px;
+  }
+
+  /* Ant Design 6 的 Select 根节点通过组件变量控制字号，用类选择器单独覆盖 */
+  .ant-select {
+    font-size: 16px;
   }
 }

@@ -27,8 +27,10 @@ import {
 import { dropPlan, fetchPlans, savePlan, sortPlans, updatePlan } from '@/api/plans'
 import { fetchSiteConfig } from '@/api/dashboard'
 import { fetchGroups, saveGroup } from '@/api/nodes'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
+import TableEmpty from '@/components/TableEmpty'
 import TableSkeleton from '@/components/TableSkeleton'
 import { errorMessage } from '@/lib/http'
 import { PLAN_PRICE_FIELDS } from '@/lib/constants'
@@ -38,6 +40,7 @@ import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
 import type { Plan, ServerGroup } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 interface PlanFormValues {
   name: string
@@ -79,6 +82,7 @@ const PLANS_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function PlansPage() {
   const tablePrefs = useTablePrefs('plans', PLANS_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
   const drawerSize = useResponsiveDrawerSize('form')
   const [form] = Form.useForm<PlanFormValues>()
@@ -514,19 +518,140 @@ export default function PlansPage() {
             添加订阅
           </Button>
           <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={PLANS_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={PLANS_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <RefreshButton loading={loading} onClick={() => void load(true)} />
           </div>
         </div>
         {loading && !items.length ? (
           <TableSkeleton rows={6} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading || isPending('sort')}>
+            {items.length ? (
+              items.map((plan, index) => (
+                <div key={plan.id} className="v2-mobile-card">
+                  <div className="v2-mobile-card-head">
+                    <button
+                      type="button"
+                      className="v2-subject-link v2-mobile-card-title"
+                      onClick={() => openEdit(plan)}
+                    >
+                      {plan.name}
+                    </button>
+                    <Flex align="center" gap={6}>
+                      <span className="v2-mobile-card-sub">销售</span>
+                      <Switch
+                        size="small"
+                        checked={Number(plan.show) === 1}
+                        loading={pendingIds.has(`show:${plan.id}`)}
+                        onChange={() => void toggleShow(plan)}
+                      />
+                    </Flex>
+                  </div>
+                  <div className="v2-mobile-card-meta">
+                    <span className="v2-id-text">ID {plan.id}</span>
+                    <Tag style={{ marginInlineEnd: 0 }}>
+                      {groupMap.get(Number(plan.group_id)) || `#${plan.group_id}`}
+                    </Tag>
+                    <span>排序 {index + 1}</span>
+                  </div>
+                  <div className="v2-mobile-card-grid">
+                    <div>
+                      <span>套餐流量</span>
+                      <strong>{plan.transfer_enable} GB</strong>
+                    </div>
+                    <div>
+                      <span>设备数限制</span>
+                      <strong>
+                        {plan.device_limit === null || plan.device_limit === undefined
+                          ? '不限制'
+                          : `${plan.device_limit} 台`}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>已售</span>
+                      <strong>{plan.count ?? 0}</strong>
+                    </div>
+                    <div>
+                      <span>续费</span>
+                      <Switch
+                        size="small"
+                        checked={Number(plan.renew) === 1}
+                        loading={pendingIds.has(`renew:${plan.id}`)}
+                        onChange={() => void toggleRenew(plan)}
+                      />
+                    </div>
+                  </div>
+                  {priceColumns.some(
+                    (col) => plan[col.key] !== null && plan[col.key] !== undefined,
+                  ) ? (
+                    <div className="v2-mobile-card-tags">
+                      {priceColumns.map((col) => {
+                        const price = plan[col.key]
+                        if (price === null || price === undefined) return null
+                        return (
+                          <Tag key={col.key}>
+                            {col.label} {formatMoney(Number(price))}
+                          </Tag>
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                  <div className="v2-mobile-card-foot">
+                    <Flex align="center" gap={2}>
+                      <Button
+                        size="small"
+                        type="text"
+                        icon={<ArrowUpOutlined />}
+                        aria-label={`上移 ${plan.name}`}
+                        disabled={index === 0 || isPending('sort')}
+                        onClick={() => movePlan(index, -1)}
+                      />
+                      <Button
+                        size="small"
+                        type="text"
+                        icon={<ArrowDownOutlined />}
+                        aria-label={`下移 ${plan.name}`}
+                        disabled={index === items.length - 1 || isPending('sort')}
+                        onClick={() => movePlan(index, 1)}
+                      />
+                      <HolderOutlined
+                        aria-hidden="true"
+                        style={{ color: 'var(--v2-text-tertiary)', marginLeft: 4 }}
+                      />
+                    </Flex>
+                    <RowTextActions
+                      items={[
+                        { key: 'edit', label: '编辑' },
+                        { key: 'delete', label: '删除', danger: true },
+                      ]}
+                      onAction={(key) => {
+                        if (key === 'edit') openEdit(plan)
+                        if (key === 'delete') askDelete(plan)
+                      }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <TableEmpty
+                description="还没有订阅套餐，添加套餐后用户才能购买"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
+                    添加订阅
+                  </Button>
+                }
+              />
+            )}
+          </MobileCardList>
         ) : (
         <Table<Plan>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}

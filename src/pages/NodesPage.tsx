@@ -12,6 +12,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Pagination,
   Row,
   Select,
   Switch,
@@ -54,6 +55,7 @@ import { copyText } from '@/lib/clipboard'
 import { usePendingIds } from '@/hooks/usePendingIds'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import { useResponsiveDrawerSize } from '@/hooks/useResponsiveDrawerSize'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowActions from '@/components/RowActions'
 import TableEmpty from '@/components/TableEmpty'
@@ -69,6 +71,7 @@ import {
 import type { ServerGroup, ServerNode, ServerProtocol, ServerRoute } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 const NETWORK_OPTIONS = [
   { label: 'TCP', value: 'tcp' },
@@ -956,6 +959,7 @@ const NODES_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function NodesPage() {
   const tablePrefs = useTablePrefs('nodes', NODES_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
 
   const [nodes, setNodes] = useState<ServerNode[]>([])
@@ -1123,6 +1127,19 @@ export default function NodesPage() {
   }, [page, totalPages])
 
   const pagedNodes = sortedFiltered.slice((page - 1) * pageSize, page * pageSize)
+  const handlePageChange = (nextPage: number, nextSize: number) => {
+    if (nextSize !== pageSize) {
+      setPageSize(nextSize)
+      setPage(1)
+      try {
+        localStorage.setItem('server_manage_page_size', String(nextSize))
+      } catch {
+        // 忽略存储异常
+      }
+    } else {
+      setPage(nextPage)
+    }
+  }
   const onlineCount = nodes.filter((node) => Number(node.available_status) === 2).length
   const groupMap = useMemo(() => new Map(groups.map((group) => [group.id, group.name])), [groups])
 
@@ -1219,6 +1236,11 @@ export default function NodesPage() {
   }, [sortItems, sortQuery])
 
   const dropSortAt = (target: ServerNode) => {
+    if (savingSort) {
+      setDragKey(null)
+      setOverKey(null)
+      return
+    }
     if (!dragKey || dragKey === nodeKey(target)) {
       setDragKey(null)
       setOverKey(null)
@@ -1242,6 +1264,7 @@ export default function NodesPage() {
   }
 
   const moveSortItem = (node: ServerNode, direction: -1 | 1) => {
+    if (savingSort) return
     const visible = visibleSortItems
     const index = visible.findIndex((item) => nodeKey(item) === nodeKey(node))
     const target = visible[index + direction]
@@ -1537,8 +1560,9 @@ export default function NodesPage() {
               visibleSortItems.map((node, index) => (
                 <div
                   key={nodeKey(node)}
-                  draggable
+                  draggable={!savingSort}
                   onDragStart={(event) => {
+                    if (savingSort) return
                     setDragKey(nodeKey(node))
                     setOverKey(nodeKey(node))
                     event.dataTransfer.effectAllowed = 'move'
@@ -1597,14 +1621,14 @@ export default function NodesPage() {
                       size="small"
                       icon={<ArrowUpOutlined />}
                       aria-label={`上移 ${node.name}`}
-                      disabled={index === 0}
+                      disabled={index === 0 || savingSort}
                       onClick={() => moveSortItem(node, -1)}
                     />
                     <Button
                       size="small"
                       icon={<ArrowDownOutlined />}
                       aria-label={`下移 ${node.name}`}
-                      disabled={index === visibleSortItems.length - 1}
+                      disabled={index === visibleSortItems.length - 1 || savingSort}
                       onClick={() => moveSortItem(node, 1)}
                     />
                   </Flex>
@@ -1621,7 +1645,7 @@ export default function NodesPage() {
         </div>
       ) : (
         <div className="v2-block">
-          <div className="v2-block-toolbar">
+          <div className="v2-block-toolbar v2-node-toolbar">
             <Dropdown
               trigger={['click']}
               menu={{
@@ -1631,23 +1655,25 @@ export default function NodesPage() {
                 },
               }}
             >
-              <Button type="primary" icon={<PlusOutlined />}>
+              <Button type="primary" icon={<PlusOutlined />} className="v2-node-create-btn">
                 新建节点 <DownOutlined />
               </Button>
             </Dropdown>
             <Input
               allowClear
               prefix={<SearchOutlined />}
+              className="v2-node-search-input"
               placeholder="输入任意关键字搜索"
               aria-label="搜索节点"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              style={{ width: 200 }}
+              style={{ width: isMobile ? undefined : 200 }}
             />
             <Select
               value={typeFilter}
               onChange={setTypeFilter}
-              style={{ width: 160 }}
+              className="v2-node-filter-select"
+              style={{ width: isMobile ? undefined : 160 }}
               aria-label="按协议筛选"
               options={[
                 { label: '全部协议', value: 'all' },
@@ -1660,7 +1686,8 @@ export default function NodesPage() {
             <Select
               value={showFilter}
               onChange={(value) => setShowFilter(value)}
-              style={{ width: 110 }}
+              className="v2-node-filter-select"
+              style={{ width: isMobile ? undefined : 110 }}
               aria-label="按显示状态筛选"
               options={[
                 { label: '全部显示', value: 'all' },
@@ -1671,23 +1698,28 @@ export default function NodesPage() {
             <Select
               value={groupFilter}
               onChange={setGroupFilter}
-              style={{ width: 140 }}
+              className="v2-node-filter-select"
+              style={{ width: isMobile ? undefined : 140 }}
               aria-label="按权限组筛选"
               options={[
                 { label: '全部权限组', value: 'all' },
                 ...groups.map((group) => ({ label: group.name, value: String(group.id) })),
               ]}
             />
-            <Button onClick={resetFilters}>重置</Button>
+            <Button onClick={resetFilters} className="v2-node-reset-btn">
+              重置
+            </Button>
             <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={NODES_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={NODES_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
               <Button icon={<HolderOutlined />} disabled={loading || !nodes.length} onClick={startSorting}>
                 编辑排序
               </Button>
@@ -1705,6 +1737,131 @@ export default function NodesPage() {
                 共 {nodes.length} 个节点{sortedFiltered.length !== nodes.length ? `，筛选后 ${sortedFiltered.length} 个` : ''} · {onlineCount} 在线
               </div>
 
+              {isMobile ? (
+                <MobileCardList busy={loading}>
+                  {pagedNodes.length ? (
+                    pagedNodes.map((node) => {
+                      const status = NODE_STATUS_META[Number(node.available_status)] || {
+                        label: '状态未知',
+                        className: '',
+                      }
+                      const copied = copiedKey === nodeKey(node)
+                      const address = `${node.host}:${node.port}`
+                      const groupIds = (node.group_id || []).map(Number)
+                      return (
+                        <div key={nodeKey(node)} className="v2-mobile-card">
+                          <div className="v2-mobile-card-head">
+                            <Tooltip title={status.label}>
+                              <span className={`v2-node-status ${status.className}`} aria-hidden="true" />
+                            </Tooltip>
+                            <button
+                              type="button"
+                              className="v2-subject-link v2-mobile-card-title"
+                              title={node.name}
+                              onClick={() => openEdit(node)}
+                            >
+                              {node.name}
+                            </button>
+                            <Switch
+                              size="small"
+                              checked={Number(node.show) === 1}
+                              loading={pendingIds.has(`${node.type}:${node.id}`)}
+                              onChange={(checked) => void toggleShow(node, checked)}
+                              aria-label={`${node.name} 显示状态`}
+                            />
+                          </div>
+                          <div className="v2-mobile-card-meta">
+                            <ProtocolTag type={String(node.type)} label={protocolLabel(node.type)} />
+                            <span className="v2-id-text">
+                              #{node.id}
+                              {node.parent_id ? ` → ${node.parent_id}` : ''}
+                            </span>
+                            <button
+                              type="button"
+                              className="v2-node-address-btn"
+                              title={copied ? '节点地址已复制' : `${address}（点击复制）`}
+                              aria-label={copied ? `节点地址已复制 ${address}` : `复制节点地址 ${address}`}
+                              onClick={async () => {
+                                try {
+                                  await copyText(node.host)
+                                  markCopied(nodeKey(node))
+                                  message.success('节点地址已复制')
+                                } catch {
+                                  message.error('复制失败')
+                                }
+                              }}
+                            >
+                              <span className="v2-mono v2-node-address-text">{address}</span>
+                              {copied ? (
+                                <CheckOutlined
+                                  style={{ marginLeft: 4, fontSize: 11, color: 'var(--v2-primary)', flexShrink: 0 }}
+                                />
+                              ) : null}
+                            </button>
+                          </div>
+                          <div className="v2-mobile-card-grid">
+                            <div>
+                              <span>在线人数</span>
+                              <strong>{node.online ?? 0}</strong>
+                            </div>
+                            <div>
+                              <span>倍率</span>
+                              <strong>{String(node.rate)} x</strong>
+                            </div>
+                            <div className="is-full">
+                              <span>权限组</span>
+                              {groupIds.length ? (
+                                <Flex wrap gap={4}>
+                                  {groupIds.map((id) => (
+                                    <Tag key={id} style={{ marginInlineEnd: 0 }}>
+                                      {groupMap.get(id) || `#${id}`}
+                                    </Tag>
+                                  ))}
+                                </Flex>
+                              ) : (
+                                <strong>—</strong>
+                              )}
+                            </div>
+                          </div>
+                          {node.tags?.length ? (
+                            <div className="v2-mobile-card-tags">
+                              {node.tags.map((tag) => (
+                                <Tag key={tag}>{tag}</Tag>
+                              ))}
+                            </div>
+                          ) : null}
+                          <div className="v2-mobile-card-foot">
+                            <span className="v2-mobile-card-sub">{status.label}</span>
+                            <RowActions
+                              items={actionItems()}
+                              onAction={(key) => {
+                                if (key === 'edit') openEdit(node)
+                                if (key === 'copy') void handleCopy(node)
+                                if (key === 'remove') askDelete(node)
+                              }}
+                              label={`${node.name} 更多操作`}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })
+                  ) : (
+                    <TableEmpty description="没有找到节点，尝试调整筛选条件或添加新节点" />
+                  )}
+                  <div className="v2-mobile-pagination">
+                    <Pagination
+                      size="small"
+                      current={page}
+                      pageSize={pageSize}
+                      total={sortedFiltered.length}
+                      showSizeChanger
+                      pageSizeOptions={[10, 50, 100, 500]}
+                      showTotal={(value) => `共 ${value} 条`}
+                      onChange={handlePageChange}
+                    />
+                  </div>
+                </MobileCardList>
+              ) : (
               <Table<ServerNode>
                 size={tablePrefs.density === 'small' ? 'small' : 'middle'}
                 rowKey={(node) => `${node.type}-${node.id}`}
@@ -1732,21 +1889,10 @@ export default function NodesPage() {
                   showSizeChanger: true,
                   pageSizeOptions: [10, 50, 100, 500],
                   showTotal: (value) => `共 ${value} 条`,
-                  onChange: (nextPage, nextSize) => {
-                    if (nextSize !== pageSize) {
-                      setPageSize(nextSize)
-                      setPage(1)
-                      try {
-                        localStorage.setItem('server_manage_page_size', String(nextSize))
-                      } catch {
-                        // 忽略存储异常
-                      }
-                    } else {
-                      setPage(nextPage)
-                    }
-                  },
+                  onChange: handlePageChange,
                 }}
               />
+              )}
             </>
           )}
         </div>

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { App as AntdApp, Dropdown, Tooltip, type MenuProps } from 'antd'
+import { App as AntdApp, Dropdown, Grid, Tooltip, type MenuProps } from 'antd'
 import {
   SunOutlined,
   DownOutlined,
@@ -30,6 +30,10 @@ export default function AppLayout() {
   const { email, displayName, logout } = useAuth()
   const online = useOnlineStatus()
   const runtime = getRuntimeConfig()
+  const screens = Grid.useBreakpoint()
+  const isMobileNav = !(screens.lg ?? window.innerWidth >= 992)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const menuToggleRef = useRef<HTMLButtonElement>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
@@ -46,10 +50,35 @@ export default function AppLayout() {
     document.title = `${pageTitle} - ${runtime.title}`
   }, [pageTitle, runtime.title])
 
-  useEffect(() => {
+  const closeSidebar = useCallback(() => {
     setSidebarOpen(false)
+    if (window.matchMedia('(max-width: 991.98px)').matches) {
+      window.requestAnimationFrame(() => menuToggleRef.current?.focus())
+    }
+  }, [])
+
+  useEffect(() => {
+    const focusInsideSidebar = Boolean(sidebarRef.current?.contains(document.activeElement))
+    setSidebarOpen(false)
+    if (
+      focusInsideSidebar &&
+      window.matchMedia('(max-width: 991.98px)').matches
+    ) {
+      window.requestAnimationFrame(() => menuToggleRef.current?.focus())
+    }
     window.scrollTo(0, 0)
   }, [location.pathname])
+
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      closeSidebar()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [sidebarOpen, closeSidebar])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -122,7 +151,12 @@ export default function AppLayout() {
       >
         跳到主内容
       </a>
-      <nav id="sidebar" aria-label="后台导航">
+      <nav
+        id="sidebar"
+        ref={sidebarRef}
+        aria-label="后台导航"
+        inert={isMobileNav && !sidebarOpen}
+      >
         <div className="v2-sidebar-brand">
           {showLogo ? (
             <img
@@ -170,17 +204,20 @@ export default function AppLayout() {
         type="button"
         className="v2-nav-mask"
         aria-label="关闭导航"
-        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen}
         tabIndex={sidebarOpen ? 0 : -1}
-        onClick={() => setSidebarOpen(false)}
+        onClick={closeSidebar}
       />
 
       <header id="page-header">
         <div className="v2-header-inner">
           <button
+            ref={menuToggleRef}
             type="button"
             className="v2-header-btn v2-mobile-toggle"
-            aria-label="打开导航"
+            aria-label={sidebarOpen ? '关闭导航' : '打开导航'}
+            aria-expanded={sidebarOpen}
+            aria-controls="sidebar"
             onClick={() => setSidebarOpen((open) => !open)}
           >
             <MenuOutlined />
@@ -251,7 +288,7 @@ export default function AppLayout() {
         </div>
       </header>
 
-      <main id="main-container" tabIndex={-1}>
+      <main id="main-container" tabIndex={-1} inert={isMobileNav && sidebarOpen}>
         <div className="v2-main-padding">
           {!online ? (
             <div className="v2-alert v2-alert-warning" role="status">

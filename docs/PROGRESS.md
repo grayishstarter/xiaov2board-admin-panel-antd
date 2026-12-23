@@ -86,3 +86,10 @@
 - ✅ 页面接入：全部列表页接入 `RefreshButton` 与首屏骨架；系统配置“重新加载”增加内容区遮罩且不卸载表单；队列监控区分首屏/手动刷新/后台轮询，补总览遮罩与表格 loading；节点刷新强制同步权限组/路由；支付配置与仪表盘刷新按钮一并统一。
 - ✅ 轮询增强：`usePolling` 传入触发来源（initial/manual/auto/event），后台轮询静默更新，手动刷新在轮询进行中自动排队。
 - ✅ 验证：`npm run typecheck`、`npx antd lint src --format json`、`npm run build` 通过；已更新 `docs/DESIGN_SYSTEM.md` 刷新与加载态规范。
+
+## 阶段 10：移动端卡片列表全覆盖（2026-12-23）
+- ✅ 新增 `src/hooks/useIsMobile.ts`，统一 `< 768px` 移动端断点判断。
+- ✅ 列表页移动端卡片：订单、节点、订阅、优惠券、礼品卡、知识库、支付配置、权限组、路由、公告全部接入 `.v2-mobile-list` / `.v2-mobile-card`，桌面端表格与列设置保持不变；移动端隐藏表格设置入口。
+- ✅ 队列监控：移动端改为队列卡片列表，桌面表格保留 `scroll.x`，消除窄屏表头竖排挤压。
+- ✅ 弹层与栅格：用户新建/分配订单弹窗、用户编辑抽屉的固定两列改为 `xs={24} sm={12}`；用户流量记录复用共享 `UserTrafficModal` 并增加移动端卡片；订单分配弹窗同步自适配。
+- ✅ 验证：`npm run typecheck`、`npx antd lint src --format json`、`npm run build` 通过；390×844 Playwright 全页面无横向溢出、无移动端表格残留，桌面端表格/工具栏/列设置回归正常，分页、排序、删除确认与弹窗交互冒烟通过。

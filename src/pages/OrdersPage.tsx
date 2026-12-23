@@ -11,6 +11,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Row,
   Select,
   Skeleton,
@@ -37,6 +38,7 @@ import {
 } from '@/api/orders'
 import { fetchUserDetail } from '@/api/users'
 import { fetchPlans } from '@/api/plans'
+import MobileCardList from '@/components/MobileCardList'
 import FilterDrawer, { type FilterKey } from '@/components/FilterDrawer'
 import RefreshButton from '@/components/RefreshButton'
 import StatusTag, { type StatusTone } from '@/components/StatusTag'
@@ -56,6 +58,7 @@ import { usePendingIds } from '@/hooks/usePendingIds'
 import type { FilterRule, Order, Plan } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 
 function orderTone(status: number): StatusTone {
@@ -157,6 +160,7 @@ const ORDERS_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function OrdersPage() {
   const tablePrefs = useTablePrefs('orders', ORDERS_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const navigate = useNavigate()
   const { message } = AntdApp.useApp()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -167,7 +171,7 @@ export default function OrdersPage() {
   const initialPageSizeRaw = Number(initial.get('page_size'))
   const initialPageSizeValue = [10, 20, 50, 100, 150].includes(initialPageSizeRaw)
     ? initialPageSizeRaw
-    : 20
+    : 10
   const initialPageValue = Math.max(1, Number(initial.get('page')) || 1)
 
   const [items, setItems] = useState<Order[]>([])
@@ -457,6 +461,113 @@ export default function OrdersPage() {
     ]
   }
 
+  const renderOrderStatus = (order: Order) => {
+    const status = Number(order.status)
+    const label = orderStatus(status).label
+    const tone = orderTone(status)
+    if (status !== 0) {
+      return <StatusTag tone={tone}>{label}</StatusTag>
+    }
+    const statusPending =
+      pendingIds.has(`${order.trade_no}:paid`) || pendingIds.has(`${order.trade_no}:cancel`)
+    return (
+      <div className="v2-mobile-card-inline" onClick={(event) => event.stopPropagation()}>
+        <Dropdown
+          trigger={['click']}
+          disabled={statusPending}
+          menu={{
+            items: [
+              { key: 'paid', label: '已支付' },
+              { key: 'cancel', label: '取消' },
+            ],
+            onClick: ({ key, domEvent }) => {
+              domEvent.stopPropagation()
+              if (key === 'paid') void handlePaid(order)
+              if (key === 'cancel') void handleCancel(order)
+            },
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              cursor: statusPending ? 'default' : 'pointer',
+            }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <StatusTag tone="warning">{label}</StatusTag>
+            {statusPending ? (
+              <LoadingOutlined style={{ fontSize: 12 }} />
+            ) : (
+              <DownOutlined style={{ fontSize: 10, color: 'var(--v2-text-tertiary)' }} />
+            )}
+          </span>
+        </Dropdown>
+      </div>
+    )
+  }
+
+  const renderCommissionStatus = (order: Order) => {
+    if (!hasOrderCommission(order)) {
+      return <span className="v2-cell-sub" style={{ marginTop: 0 }}>—</span>
+    }
+    const current = Number(order.commission_status)
+    const tag = (
+      <StatusTag tone={commissionTone(current)}>
+        {commissionStatus(current).label}
+      </StatusTag>
+    )
+    if (current === 2) return tag
+    const commissionPending = pendingIds.has(`${order.trade_no}:commission`)
+    return (
+      <div className="v2-mobile-card-inline" onClick={(event) => event.stopPropagation()}>
+        <Dropdown
+          trigger={['click']}
+          disabled={commissionPending}
+          menu={{
+            items: commissionMenu(order),
+            onClick: ({ key, domEvent }) => {
+              domEvent.stopPropagation()
+              void handleCommission(order, Number(key))
+            },
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 3,
+              cursor: commissionPending ? 'default' : 'pointer',
+            }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            {tag}
+            {commissionPending ? (
+              <LoadingOutlined style={{ fontSize: 12 }} />
+            ) : (
+              <DownOutlined style={{ fontSize: 10, color: 'var(--v2-text-tertiary)' }} />
+            )}
+          </span>
+        </Dropdown>
+      </div>
+    )
+  }
+
+  const handlePageChange = (nextPage: number, nextSize: number) => {
+    const targetPage = nextSize !== pageSize ? 1 : nextPage
+    setPage(targetPage)
+    setPageSize(nextSize)
+    patchQuery({
+      page: targetPage === 1 ? null : targetPage,
+      page_size: nextSize === 10 ? null : nextSize,
+    })
+    void load({
+      nextPage: targetPage,
+      nextPageSize: nextSize,
+    })
+  }
+
   const columns: TableColumnsType<Order> = [
     {
       title: 'ID',
@@ -525,52 +636,7 @@ export default function OrdersPage() {
       ),
       key: 'status',
       width: 166,
-      render: (_, order) => {
-        const status = Number(order.status)
-        const label = orderStatus(status).label
-        const tone = orderTone(status)
-        if (status !== 0) {
-          return <StatusTag tone={tone}>{label}</StatusTag>
-        }
-        const statusPending =
-          pendingIds.has(`${order.trade_no}:paid`) || pendingIds.has(`${order.trade_no}:cancel`)
-        return (
-          <div onClick={(event) => event.stopPropagation()}>
-            <Dropdown
-              trigger={['click']}
-              disabled={statusPending}
-              menu={{
-                items: [
-                  { key: 'paid', label: '已支付' },
-                  { key: 'cancel', label: '取消' },
-                ],
-                onClick: ({ key, domEvent }) => {
-                  domEvent.stopPropagation()
-                  if (key === 'paid') void handlePaid(order)
-                  if (key === 'cancel') void handleCancel(order)
-                },
-              }}
-            >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  cursor: statusPending ? 'default' : 'pointer',
-                }}
-                onClick={(event) => event.stopPropagation()}
-              >
-                <StatusTag tone="warning">{label}</StatusTag>
-                {statusPending ? (
-                  <LoadingOutlined style={{ fontSize: 12 }} />
-                ) : (
-                  <DownOutlined style={{ fontSize: 10, color: 'var(--v2-text-tertiary)' }} />
-                )}
-              </span>
-            </Dropdown>
-          </div>
-        )
-      },
+      render: (_, order) => renderOrderStatus(order),
     },
     {
       title: '佣金金额',
@@ -593,51 +659,7 @@ export default function OrdersPage() {
       ),
       key: 'commission_status',
       width: 128,
-      render: (_, order) => {
-        if (!hasOrderCommission(order)) {
-          return <span className="v2-cell-sub" style={{ marginTop: 0 }}>—</span>
-        }
-        const current = Number(order.commission_status)
-        const tag = (
-          <StatusTag tone={commissionTone(current)}>
-            {commissionStatus(current).label}
-          </StatusTag>
-        )
-        if (current === 2) return tag
-        const commissionPending = pendingIds.has(`${order.trade_no}:commission`)
-        return (
-          <div onClick={(event) => event.stopPropagation()}>
-            <Dropdown
-              trigger={['click']}
-              disabled={commissionPending}
-              menu={{
-                items: commissionMenu(order),
-                onClick: ({ key, domEvent }) => {
-                  domEvent.stopPropagation()
-                  void handleCommission(order, Number(key))
-                },
-              }}
-            >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 3,
-                  cursor: commissionPending ? 'default' : 'pointer',
-                }}
-                onClick={(event) => event.stopPropagation()}
-              >
-                {tag}
-                {commissionPending ? (
-                  <LoadingOutlined style={{ fontSize: 12 }} />
-                ) : (
-                  <DownOutlined style={{ fontSize: 10, color: 'var(--v2-text-tertiary)' }} />
-                )}
-              </span>
-            </Dropdown>
-          </div>
-        )
-      },
+      render: (_, order) => renderCommissionStatus(order),
     },
     {
       title: '创建时间',
@@ -662,20 +684,104 @@ export default function OrdersPage() {
             添加订单
           </Button>
           <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={ORDERS_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={ORDERS_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <RefreshButton loading={loading} onClick={refresh} />
           </div>
         </div>
 
         {loading && !items.length ? (
           <TableSkeleton rows={6} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading}>
+            {items.length ? (
+              items.map((order) => (
+                <div key={order.id} className="v2-mobile-card">
+                  <div className="v2-mobile-card-head">
+                    <button
+                      type="button"
+                      className="v2-mono-link v2-mobile-card-title"
+                      title={order.trade_no}
+                      onClick={() => openDetail(order)}
+                    >
+                      {order.trade_no}
+                    </button>
+                    {renderOrderStatus(order)}
+                  </div>
+                  <div className="v2-mobile-card-meta">
+                    <span className="v2-id-text">ID {order.id}</span>
+                    <span>{ORDER_TYPE[order.type] || '未知类型'}</span>
+                    <span>{orderPeriodText(order)}</span>
+                  </div>
+                  <div className="v2-mobile-card-grid">
+                    <div>
+                      <span>订阅计划</span>
+                      <strong>{orderPlanText(order, planMap)}</strong>
+                    </div>
+                    <div>
+                      <span>支付金额</span>
+                      <strong>{formatMoney(order.total_amount)}</strong>
+                    </div>
+                    <div>
+                      <span>佣金金额</span>
+                      <strong>
+                        {hasOrderCommission(order)
+                          ? formatMoney(order.commission_balance)
+                          : '—'}
+                      </strong>
+                    </div>
+                    {hasOrderCommission(order) ? (
+                      <div>
+                        <span>佣金状态</span>
+                        {renderCommissionStatus(order)}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="v2-mobile-card-foot">
+                    <span className="v2-mobile-card-sub">
+                      创建 {formatDate(order.created_at)}
+                    </span>
+                    <Button
+                      type="link"
+                      size="small"
+                      style={{ padding: 0, height: 'auto', fontSize: 13 }}
+                      onClick={() => openDetail(order)}
+                    >
+                      查看详情
+                    </Button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <TableEmpty
+                description="没有找到订单，尝试调整筛选条件"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openAssign}>
+                    添加订单
+                  </Button>
+                }
+              />
+            )}
+            <div className="v2-mobile-pagination">
+              <Pagination
+                size="small"
+                current={page}
+                pageSize={pageSize}
+                total={total}
+                showSizeChanger
+                showTotal={(value) => `共 ${value} 条`}
+                onChange={handlePageChange}
+              />
+            </div>
+          </MobileCardList>
         ) : (
         <Table<Order>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
@@ -719,16 +825,7 @@ export default function OrdersPage() {
             size: 'small',
             showSizeChanger: true,
             showTotal: (value) => `共 ${value} 条`,
-            onChange: (nextPage, nextSize) => {
-              const targetPage = nextSize !== pageSize ? 1 : nextPage
-              setPage(targetPage)
-              setPageSize(nextSize)
-              patchQuery({ page: targetPage === 1 ? null : targetPage, page_size: nextSize === 20 ? null : nextSize })
-              void load({
-                nextPage: targetPage,
-                nextPageSize: nextSize,
-              })
-            },
+            onChange: handlePageChange,
           }}
         />
         )}
@@ -868,7 +965,7 @@ export default function OrdersPage() {
             <Input placeholder="user@example.com" />
           </Form.Item>
           <Row gutter={12}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="plan_id" label="套餐" rules={[{ required: true, message: '请选择套餐' }]}>
                 <Select
                   placeholder="选择套餐"
@@ -876,7 +973,7 @@ export default function OrdersPage() {
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="period" label="周期" rules={[{ required: true, message: '请选择周期' }]}>
                 <Select options={PERIOD_OPTIONS} />
               </Form.Item>

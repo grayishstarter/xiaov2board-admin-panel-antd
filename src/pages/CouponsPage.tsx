@@ -11,6 +11,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Row,
   Select,
   Switch,
@@ -25,6 +26,7 @@ import {
 } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { downloadCouponCsv, dropCoupon, fetchCoupons, saveCoupon, toggleCoupon } from '@/api/coupons'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
 import StatusTag from '@/components/StatusTag'
@@ -40,6 +42,7 @@ import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import type { Coupon, Plan } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 interface CouponFormValues {
   name: string
@@ -303,6 +306,7 @@ const COUPONS_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function CouponsPage() {
   const tablePrefs = useTablePrefs('coupons', COUPONS_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
   const [coupons, setCoupons] = useState<Coupon[]>([])
   const [total, setTotal] = useState(0)
@@ -430,6 +434,15 @@ export default function CouponsPage() {
     }
   }
 
+  const changePage = (nextPage: number, nextSize: number) => {
+    const targetPage = nextSize !== pageSize ? 1 : nextPage
+    patchQuery({
+      page: targetPage === 1 ? null : targetPage,
+      page_size: nextSize === 10 ? null : nextSize,
+    })
+    void load(targetPage, nextSize)
+  }
+
   const columns: TableColumnsType<Coupon> = [
     {
       title: '#',
@@ -547,20 +560,124 @@ export default function CouponsPage() {
             添加优惠券
           </Button>
           <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={COUPONS_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={COUPONS_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <RefreshButton loading={loading} onClick={() => void load()} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         {loading && !coupons.length ? (
           <TableSkeleton rows={6} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading}>
+            {coupons.length ? (
+              coupons.map((coupon) => (
+                <div key={coupon.id} className="v2-mobile-card">
+                  <div className="v2-mobile-card-head">
+                    <span className="v2-mobile-card-title" title={coupon.name}>
+                      {coupon.name}
+                    </span>
+                    <Switch
+                      size="small"
+                      checked={Number(coupon.show) === 1}
+                      loading={pendingIds.has(String(coupon.id))}
+                      onChange={() => void toggle(coupon)}
+                    />
+                  </div>
+                  <div className="v2-mobile-card-meta">
+                    <span className="v2-id-text">#{coupon.id}</span>
+                    <StatusTag tone={Number(coupon.type) === 1 ? 'info' : 'neutral'} dot={false}>
+                      {Number(coupon.type) === 1 ? '金额' : '比例'}
+                    </StatusTag>
+                    <span className="v2-num-cell" style={{ fontWeight: 600 }}>
+                      {Number(coupon.type) === 1
+                        ? formatMoney(coupon.value)
+                        : `${coupon.value}%`}
+                    </span>
+                  </div>
+                  <div className="v2-mobile-card-grid">
+                    <div>
+                      <span>剩余次数</span>
+                      <strong>{coupon.limit_use === null ? '无限' : coupon.limit_use}</strong>
+                    </div>
+                    <div>
+                      <span>启用状态</span>
+                      <strong>{Number(coupon.show) === 1 ? '已启用' : '已停用'}</strong>
+                    </div>
+                    <div className="is-full">
+                      <span>券码</span>
+                      <Flex align="center" gap={4} style={{ minWidth: 0 }}>
+                        <code className="v2-mono" style={{ wordBreak: 'break-all' }}>
+                          {coupon.code}
+                        </code>
+                        <Button
+                          type="text"
+                          size="small"
+                          aria-label={copiedKey === coupon.code ? '券码已复制' : '复制券码'}
+                          title={copiedKey === coupon.code ? '已复制' : '复制券码'}
+                          icon={
+                            copiedKey === coupon.code ? (
+                              <CheckOutlined style={{ fontSize: 12, color: 'var(--v2-primary)' }} />
+                            ) : (
+                              <CopyOutlined style={{ fontSize: 12 }} />
+                            )
+                          }
+                          style={{ flexShrink: 0 }}
+                          onClick={() => void copyCode(coupon.code)}
+                        />
+                      </Flex>
+                    </div>
+                    <div className="is-full">
+                      <span>有效期</span>
+                      <strong style={{ fontSize: 12, fontWeight: 500 }}>
+                        {formatDate(coupon.started_at)} ~ {formatDate(coupon.ended_at)}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="v2-mobile-card-foot">
+                    <span className="v2-mobile-card-sub">
+                      创建 {formatDate(coupon.created_at)}
+                    </span>
+                    <RowTextActions
+                      items={[
+                        { key: 'edit', label: '编辑' },
+                        { key: 'delete', label: '删除', danger: true },
+                      ]}
+                      onAction={(key) => {
+                        if (key === 'edit') {
+                          setEditing(coupon)
+                          setDialogOpen(true)
+                        }
+                        if (key === 'delete') remove(coupon)
+                      }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <TableEmpty description="还没有优惠券，创建一张优惠券后用户在结算时可输入券码抵扣" />
+            )}
+            <div className="v2-mobile-pagination">
+              <Pagination
+                size="small"
+                current={page}
+                pageSize={pageSize}
+                total={total}
+                showSizeChanger
+                pageSizeOptions={[10, 50, 100, 150]}
+                showTotal={(value) => `共 ${value} 条`}
+                onChange={changePage}
+              />
+            </div>
+          </MobileCardList>
         ) : (
         <Table<Coupon>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
@@ -579,14 +696,7 @@ export default function CouponsPage() {
             showSizeChanger: true,
             pageSizeOptions: [10, 50, 100, 150],
             showTotal: (value) => `共 ${value} 条`,
-            onChange: (nextPage, nextSize) => {
-              const targetPage = nextSize !== pageSize ? 1 : nextPage
-              patchQuery({
-                page: targetPage === 1 ? null : targetPage,
-                page_size: nextSize === 10 ? null : nextSize,
-              })
-              void load(targetPage, nextSize)
-            },
+            onChange: changePage,
           }}
         />
         )}

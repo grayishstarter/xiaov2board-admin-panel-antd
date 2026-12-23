@@ -8,7 +8,6 @@ import {
   Dropdown,
   Flex,
   Form,
-  Grid,
   Input,
   InputNumber,
   Modal,
@@ -46,7 +45,6 @@ import {
   deleteUsersByFilter,
   dumpUsersCsv,
   fetchUserDetail,
-  fetchUserStats,
   fetchUsers,
   generateUsers,
   resetUserSecret,
@@ -58,6 +56,7 @@ import { fetchGroups } from '@/api/nodes'
 import { assignOrder } from '@/api/orders'
 import { errorMessage, saveBlob } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
+import MobileCardList from '@/components/MobileCardList'
 import FilterDrawer, { type FilterKey } from '@/components/FilterDrawer'
 import RefreshButton from '@/components/RefreshButton'
 import RowActions from '@/components/RowActions'
@@ -65,11 +64,13 @@ import StatusTag from '@/components/StatusTag'
 import TableEmpty from '@/components/TableEmpty'
 import TableSkeleton from '@/components/TableSkeleton'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
+import { usePendingIds } from '@/hooks/usePendingIds'
 import { PERIOD_OPTIONS } from '@/lib/constants'
-import { formatBytes, formatDate, formatMoney } from '@/lib/format'
-import type { FilterRule, Plan, ServerGroup, User, UserStatRecord } from '@/types/api'
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format'
+import type { FilterRule, Plan, ServerGroup, User } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 
 interface UserCreateForm {
@@ -82,6 +83,7 @@ interface UserCreateForm {
 }
 
 const UserEditDrawer = lazy(() => import('@/components/users/UserEditDrawer'))
+const UserTrafficModal = lazy(() => import('@/components/users/UserTrafficModal'))
 
 const SORT_OPTIONS = [
   { label: '最新注册', value: 'created_at:DESC' },
@@ -137,8 +139,7 @@ const USERS_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function UsersPage() {
   const tablePrefs = useTablePrefs('users', USERS_COLUMN_OPTIONS)
-  const screens = Grid.useBreakpoint()
-  const isMobile = !(screens.md ?? window.innerWidth >= 768)
+  const isMobile = useIsMobile()
   const navigate = useNavigate()
   const { message, modal } = AntdApp.useApp()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -361,6 +362,7 @@ export default function UsersPage() {
   const [editUser, setEditUser] = useState<User | null>(null)
   const [saving, setSaving] = useState(false)
   const { copiedKey, markCopied } = useCopyFeedback<number>()
+  const { isPending, setPending } = usePendingIds<string>()
 
   const openCreate = () => {
     createForm.resetFields()
@@ -502,35 +504,10 @@ export default function UsersPage() {
   // ================= 流量记录 =================
   const [trafficOpen, setTrafficOpen] = useState(false)
   const [trafficUser, setTrafficUser] = useState<User | null>(null)
-  const [trafficRecords, setTrafficRecords] = useState<UserStatRecord[]>([])
-  const [trafficTotal, setTrafficTotal] = useState(0)
-  const [trafficPage, setTrafficPage] = useState(1)
-  const [trafficPageSize, setTrafficPageSize] = useState(10)
-  const [trafficLoading, setTrafficLoading] = useState(false)
-
-  const loadTraffic = async (uid: number, current: number, size: number) => {
-    setTrafficLoading(true)
-    try {
-      const result = await fetchUserStats({ user_id: uid, current, pageSize: size })
-      setTrafficRecords(result.data)
-      setTrafficTotal(result.total)
-    } catch (err) {
-      message.error(errorMessage(err) || '流量记录加载失败')
-      setTrafficRecords([])
-      setTrafficTotal(0)
-    } finally {
-      setTrafficLoading(false)
-    }
-  }
 
   const openTraffic = (user: User) => {
     setTrafficUser(user)
-    setTrafficPage(1)
-    setTrafficPageSize(10)
-    setTrafficRecords([])
-    setTrafficTotal(0)
     setTrafficOpen(true)
-    void loadTraffic(user.id, 1, 10)
   }
 
   // ================= 分配订单 =================
@@ -583,26 +560,32 @@ export default function UsersPage() {
   ]
 
   const handleCopySubscribe = async (user: User) => {
-    let subscribeUrl = user.subscribe_url
-    if (!subscribeUrl) {
-      try {
+    const key = `copy:${user.id}`
+    if (isPending(key)) return
+    setPending(key, true)
+    const feedbackKey = `copy-subscribe:${user.id}`
+    message.loading({ content: '正在复制订阅URL…', key: feedbackKey, duration: 0 })
+    try {
+      let subscribeUrl = user.subscribe_url
+      if (!subscribeUrl) {
         const full = await fetchUserDetail(user.id)
         subscribeUrl = full.subscribe_url
-      } catch (err) {
-        message.error(errorMessage(err) || '订阅地址获取失败')
+      }
+      if (!subscribeUrl) {
+        message.warning({ content: '该用户暂无订阅地址', key: feedbackKey })
         return
       }
-    }
-    if (!subscribeUrl) {
-      message.warning('该用户暂无订阅地址')
-      return
-    }
-    try {
-      await copyText(subscribeUrl)
-      markCopied(user.id)
-      message.success('订阅URL已复制')
-    } catch {
-      message.error('复制失败，请手动选择文本')
+      try {
+        await copyText(subscribeUrl)
+        markCopied(user.id)
+        message.success({ content: '订阅URL已复制', key: feedbackKey })
+      } catch {
+        message.error({ content: '复制失败，请手动选择文本', key: feedbackKey })
+      }
+    } catch (err) {
+      message.error({ content: errorMessage(err) || '订阅地址获取失败', key: feedbackKey })
+    } finally {
+      setPending(key, false)
     }
   }
 
@@ -775,9 +758,12 @@ export default function UsersPage() {
         }
         if (!expiredAt) return <span className="v2-cell-sub" style={{ marginTop: 0 }}>—</span>
         return (
-          <Tooltip title={formatDate(expiredAt)}>
-            <span className={`v2-num-cell${isExpired ? ' v2-text-danger' : ''}`}>
-              {formatDate(expiredAt, false)}
+          <Tooltip title={formatDateTime(expiredAt)}>
+            <span
+              className={`v2-num-cell${isExpired ? ' v2-text-danger' : ''}`}
+              style={{ fontSize: 12, whiteSpace: 'normal' }}
+            >
+              {formatDateTime(expiredAt)}
             </span>
           </Tooltip>
         )
@@ -788,8 +774,11 @@ export default function UsersPage() {
       key: 'created_at',
       width: 108,
       render: (_, user) => (
-        <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
-          {formatDate(user.created_at, false)}
+        <span
+          className="v2-num-cell"
+          style={{ color: 'var(--v2-text-tertiary)', fontSize: 12, whiteSpace: 'normal' }}
+        >
+          {formatDateTime(user.created_at)}
         </span>
       ),
     },
@@ -884,7 +873,7 @@ export default function UsersPage() {
         </div>
 
         {isMobile ? (
-          <div className="v2-mobile-list">
+          <MobileCardList busy={loading && items.length > 0}>
             {loading && !items.length ? (
               <Skeleton active paragraph={{ rows: 6 }} />
             ) : items.length ? (
@@ -939,17 +928,22 @@ export default function UsersPage() {
                       </div>
                       <div>
                         <span>到期时间</span>
-                        <strong className={isExpired ? 'v2-text-danger' : undefined}>
+                        <strong
+                          className={isExpired ? 'v2-text-danger' : undefined}
+                          style={{ fontSize: 12 }}
+                        >
                           {expiredAt === null
                             ? '长期有效'
                             : expiredAt
-                              ? formatDate(expiredAt, false)
+                              ? formatDateTime(expiredAt)
                               : '—'}
                         </strong>
                       </div>
                       <div>
                         <span>注册时间</span>
-                        <strong>{formatDate(user.created_at, false)}</strong>
+                        <strong style={{ fontSize: 12 }}>
+                          {formatDateTime(user.created_at)}
+                        </strong>
                       </div>
                     </div>
                     <div className="v2-mobile-card-foot">
@@ -957,6 +951,13 @@ export default function UsersPage() {
                         佣金 {formatMoney(user.commission_balance)}
                       </span>
                       <span className="v2-row-actions">
+                        {copiedKey === user.id ? (
+                          <Tooltip title="订阅地址已复制">
+                            <CheckOutlined
+                              style={{ color: 'var(--v2-primary)', fontSize: 12 }}
+                            />
+                          </Tooltip>
+                        ) : null}
                         <RowActions
                           items={actionItems}
                           onAction={(key) => handleAction(user, key)}
@@ -989,7 +990,7 @@ export default function UsersPage() {
                 onChange={handlePageChange}
               />
             </div>
-          </div>
+          </MobileCardList>
         ) : loading && !items.length ? (
           <TableSkeleton rows={6} />
         ) : (
@@ -1086,12 +1087,12 @@ export default function UsersPage() {
                 </Space.Compact>
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="password" label="密码" rules={[{ min: 8, message: '密码至少 8 位' }]}>
                 <Input placeholder="留空则与邮箱相同" />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="plan_id" label="套餐">
                 <Select
                   options={[
@@ -1101,12 +1102,12 @@ export default function UsersPage() {
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="expired_at" label="到期时间" extra="留空表示长期有效">
                 <DatePicker style={{ width: '100%' }} placeholder="选择到期日期" />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item
                 name="batch_count"
                 label="生成数量"
@@ -1132,42 +1133,13 @@ export default function UsersPage() {
       </Suspense>
 
       {/* 流量记录 */}
-      <Modal
-        open={trafficOpen}
-        onCancel={() => setTrafficOpen(false)}
-        footer={null}
-        width={760}
-        title={`流量记录${trafficUser?.email ? ` · ${trafficUser.email}` : ''}`}
-      >
-        <Table<UserStatRecord>
-          rowKey="id"
-          size="small"
-          loading={trafficLoading}
-          dataSource={trafficRecords}
-          locale={{ emptyText: <TableEmpty description="暂无流量记录" /> }}
-          columns={[
-            { title: '统计日期', dataIndex: 'record_at', render: (value: number) => formatDate(value, false) },
-            { title: '上行', dataIndex: 'u', render: (value: number) => formatBytes(value) },
-            { title: '下行', dataIndex: 'd', render: (value: number) => formatBytes(value) },
-            { title: '倍率', dataIndex: 'server_rate', render: (value: string) => `×${value}` },
-            { title: '类型', dataIndex: 'record_type', render: (value: string) => (value === 'm' ? '月统计' : '日统计') },
-          ]}
-          styles={{ pagination: { root: { margin: '12px 0', padding: '0 16px' } } }}
-          pagination={{
-            current: trafficPage,
-            pageSize: trafficPageSize,
-            total: trafficTotal,
-            showSizeChanger: true,
-            pageSizeOptions: [10, 20, 50],
-            onChange: (nextPage, nextSize) => {
-              if (!trafficUser) return
-              setTrafficPage(nextPage)
-              setTrafficPageSize(nextSize)
-              void loadTraffic(trafficUser.id, nextPage, nextSize)
-            },
-          }}
+      <Suspense fallback={null}>
+        <UserTrafficModal
+          open={trafficOpen}
+          user={trafficUser}
+          onClose={() => setTrafficOpen(false)}
         />
-      </Modal>
+      </Suspense>
 
       {/* 批量邮件 */}
       <Modal
@@ -1210,12 +1182,12 @@ export default function UsersPage() {
             <Input placeholder="user@example.com" />
           </Form.Item>
           <Row gutter={12}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="plan_id" label="套餐" rules={[{ required: true, message: '请选择套餐' }]}>
                 <Select options={plans.map((plan) => ({ label: plan.name, value: plan.id }))} placeholder="选择套餐" />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="period" label="周期" rules={[{ required: true, message: '请选择周期' }]}>
                 <Select options={PERIOD_OPTIONS} />
               </Form.Item>

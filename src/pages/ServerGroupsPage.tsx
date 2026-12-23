@@ -14,15 +14,18 @@ import {
   PlusOutlined,
   UserOutlined,
 } from '@ant-design/icons'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
 import TableEmpty from '@/components/TableEmpty'
 import TableSkeleton from '@/components/TableSkeleton'
 import { dropGroup, fetchGroups, saveGroup } from '@/api/nodes'
 import { errorMessage } from '@/lib/http'
+import { formatDate } from '@/lib/format'
 import type { ServerGroup } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 const SERVER_GROUPS_COLUMN_OPTIONS: TableColumnOption[] = [
   { key: 'id', label: '组 ID' },
@@ -33,6 +36,7 @@ const SERVER_GROUPS_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function ServerGroupsPage() {
   const tablePrefs = useTablePrefs('server-groups', SERVER_GROUPS_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
   const [form] = Form.useForm<{ name: string }>()
   const [groups, setGroups] = useState<ServerGroup[]>([])
@@ -174,20 +178,73 @@ export default function ServerGroupsPage() {
             添加权限组
           </Button>
           <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={SERVER_GROUPS_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={SERVER_GROUPS_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <RefreshButton loading={loading} onClick={() => void load(true)} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         {loading && !groups.length ? (
           <TableSkeleton rows={5} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading}>
+            {groups.length ? (
+              groups.map((group) => (
+                <div key={group.id} className="v2-mobile-card">
+                  <div className="v2-mobile-card-head">
+                    <span className="v2-mobile-card-title">{group.name}</span>
+                    <span className="v2-id-text">#{group.id}</span>
+                  </div>
+                  <div className="v2-mobile-card-grid">
+                    <div>
+                      <span>用户数量</span>
+                      <strong>
+                        <UserOutlined /> {group.user_count ?? '—'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>节点数量</span>
+                      <strong>
+                        <ClusterOutlined /> {group.server_count ?? '—'}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="v2-mobile-card-foot">
+                    <span className="v2-mobile-card-sub">
+                      创建 {formatDate(group.created_at)}
+                    </span>
+                    <RowTextActions
+                      items={[
+                        { key: 'edit', label: '编辑' },
+                        { key: 'delete', label: '删除', danger: true },
+                      ]}
+                      onAction={(key) => {
+                        if (key === 'edit') openEdit(group)
+                        if (key === 'delete') remove(group)
+                      }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <TableEmpty
+                description="还没有权限组，先创建一个权限组，再把节点和订阅关联到它"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
+                    新建权限组
+                  </Button>
+                }
+              />
+            )}
+          </MobileCardList>
         ) : (
         <Table<ServerGroup>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}

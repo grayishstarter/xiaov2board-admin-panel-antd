@@ -19,6 +19,8 @@ import {
   type TableColumnsType,
 } from 'antd'
 import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
   BoldOutlined,
   CodeOutlined,
   FullscreenExitOutlined,
@@ -45,6 +47,7 @@ import { errorMessage } from '@/lib/http'
 import { formatDate } from '@/lib/format'
 import { renderMarkdown } from '@/lib/markdown'
 import { usePendingIds } from '@/hooks/usePendingIds'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
 import TableEmpty from '@/components/TableEmpty'
@@ -52,6 +55,7 @@ import TableSkeleton from '@/components/TableSkeleton'
 import type { KnowledgeSummary } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 const LANGUAGE_OPTIONS = [
   { label: '简体中文', value: 'zh-CN' },
@@ -80,6 +84,7 @@ const KNOWLEDGE_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function KnowledgePage() {
   const tablePrefs = useTablePrefs('knowledge', KNOWLEDGE_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
   const [form] = Form.useForm<KnowledgeForm>()
   const bodyValue = Form.useWatch('body', form) || ''
@@ -224,12 +229,16 @@ export default function KnowledgePage() {
   }
 
   const reorder = async (ids: number[]) => {
+    if (isPending('sort')) return
+    setPending('sort', true)
     try {
       await sortKnowledge(ids)
       message.success('排序已保存')
       await loadList()
     } catch (err) {
       message.error(errorMessage(err) || '排序保存失败')
+    } finally {
+      setPending('sort', false)
     }
   }
 
@@ -244,6 +253,15 @@ export default function KnowledgePage() {
     list.splice(target, 0, moved)
     setDragIndex(null)
     setOverIndex(null)
+    void reorder(list.map((item) => Number(item.id)))
+  }
+
+  const moveArticle = (index: number, delta: number) => {
+    const target = index + delta
+    if (target < 0 || target >= articles.length) return
+    const list = [...articles]
+    const [moved] = list.splice(index, 1)
+    list.splice(target, 0, moved)
     void reorder(list.map((item) => Number(item.id)))
   }
 
@@ -401,19 +419,102 @@ export default function KnowledgePage() {
             新增文章
           </Button>
           <div className="v2-block-toolbar-right">
-          <TableSettings
-            columns={KNOWLEDGE_COLUMN_OPTIONS}
-            hiddenKeys={tablePrefs.hiddenKeys}
-            density={tablePrefs.density}
-            onToggleColumn={tablePrefs.toggleColumn}
-            onDensityChange={tablePrefs.setDensity}
-            onReset={tablePrefs.reset}
-          />
+          {isMobile ? null : (
+            <TableSettings
+              columns={KNOWLEDGE_COLUMN_OPTIONS}
+              hiddenKeys={tablePrefs.hiddenKeys}
+              density={tablePrefs.density}
+              onToggleColumn={tablePrefs.toggleColumn}
+              onDensityChange={tablePrefs.setDensity}
+              onReset={tablePrefs.reset}
+            />
+          )}
             <RefreshButton loading={loading} onClick={() => void refresh()} />
           </div>
         </div>
         {loading && !articles.length ? (
           <TableSkeleton rows={6} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading || isPending('sort')}>
+            {articles.length ? (
+              articles.map((article, index) => (
+                <div key={article.id} className="v2-mobile-card">
+                  <div className="v2-mobile-card-head">
+                    <button
+                      type="button"
+                      className="v2-subject-link v2-mobile-card-title"
+                      title={article.title}
+                      onClick={() => void openEdit(article)}
+                    >
+                      {article.title}
+                    </button>
+                    <Switch
+                      size="small"
+                      checked={Number(article.show) === 1}
+                      loading={pendingIds.has(String(article.id))}
+                      onChange={() => void toggle(article)}
+                    />
+                  </div>
+                  <div className="v2-mobile-card-meta">
+                    <span className="v2-id-text">#{article.id}</span>
+                    <Tag style={{ marginInlineEnd: 0 }}>{article.category}</Tag>
+                    <span>排序 {index + 1}</span>
+                  </div>
+                  <div className="v2-mobile-card-grid">
+                    <div>
+                      <span>更新时间</span>
+                      <strong style={{ fontSize: 12, fontWeight: 500 }}>
+                        {formatDate(article.updated_at)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>显示状态</span>
+                      <strong>{Number(article.show) === 1 ? '前台可见' : '已隐藏'}</strong>
+                    </div>
+                  </div>
+                  <div className="v2-mobile-card-foot">
+                    <Flex align="center" gap={4}>
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<ArrowUpOutlined />}
+                        aria-label={`上移 ${article.title}`}
+                        disabled={index === 0 || isPending('sort')}
+                        onClick={() => moveArticle(index, -1)}
+                      />
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<ArrowDownOutlined />}
+                        aria-label={`下移 ${article.title}`}
+                        disabled={index === articles.length - 1 || isPending('sort')}
+                        onClick={() => moveArticle(index, 1)}
+                      />
+                    </Flex>
+                    <RowTextActions
+                      items={[
+                        { key: 'edit', label: '编辑' },
+                        { key: 'delete', label: '删除', danger: true },
+                      ]}
+                      onAction={(key) => {
+                        if (key === 'edit') void openEdit(article)
+                        if (key === 'delete') remove(article)
+                      }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <TableEmpty
+                description="知识库还是空的，新增一篇文章后用户即可在前台帮助中心查看"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
+                    新增文章
+                  </Button>
+                }
+              />
+            )}
+          </MobileCardList>
         ) : (
         <Table<KnowledgeSummary>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}

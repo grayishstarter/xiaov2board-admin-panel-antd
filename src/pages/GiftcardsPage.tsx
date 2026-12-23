@@ -10,6 +10,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Row,
   Select,
   Table,
@@ -27,6 +28,7 @@ import { fetchPlans } from '@/api/plans'
 import { errorMessage, saveBlob } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
 import { useCopyFeedback } from '@/hooks/useCopyFeedback'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
 import StatusTag from '@/components/StatusTag'
@@ -36,6 +38,7 @@ import { formatDate, formatMoney } from '@/lib/format'
 import type { Giftcard, Plan } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 const TYPE_LABELS: Record<number, string> = {
   1: '余额',
@@ -313,6 +316,7 @@ const GIFTCARDS_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function GiftcardsPage() {
   const tablePrefs = useTablePrefs('giftcards', GIFTCARDS_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
   const [cards, setCards] = useState<Giftcard[]>([])
   const [total, setTotal] = useState(0)
@@ -421,6 +425,15 @@ export default function GiftcardsPage() {
     } catch {
       message.error('复制失败')
     }
+  }
+
+  const changePage = (nextPage: number, nextSize: number) => {
+    const targetPage = nextSize !== pageSize ? 1 : nextPage
+    patchQuery({
+      page: targetPage === 1 ? null : targetPage,
+      page_size: nextSize === 10 ? null : nextSize,
+    })
+    void load(targetPage, nextSize)
   }
 
   const planMap = new Map(plans.map((plan) => [plan.id, plan.name]))
@@ -545,20 +558,119 @@ export default function GiftcardsPage() {
             添加礼品卡
           </Button>
           <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={GIFTCARDS_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={GIFTCARDS_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <RefreshButton loading={loading} onClick={() => void load()} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         {loading && !cards.length ? (
           <TableSkeleton rows={6} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading}>
+            {cards.length ? (
+              cards.map((card) => (
+                <div key={card.id} className="v2-mobile-card">
+                  <div className="v2-mobile-card-head">
+                    <span className="v2-mobile-card-title" title={card.name}>
+                      {card.name}
+                    </span>
+                    <StatusTag tone="neutral" dot={false}>
+                      {TYPE_LABELS[Number(card.type)] || card.type}
+                    </StatusTag>
+                  </div>
+                  <div className="v2-mobile-card-meta">
+                    <span className="v2-id-text">#{card.id}</span>
+                    <span className="v2-num-cell">{valueText(card)}</span>
+                    {Number(card.type) === 5 ? (
+                      <span>
+                        套餐 {planMap.get(Number(card.plan_id)) || `#${card.plan_id}`}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="v2-mobile-card-grid">
+                    <div>
+                      <span>剩余次数</span>
+                      <strong>{card.limit_use === null ? '无限' : card.limit_use}</strong>
+                    </div>
+                    <div>
+                      <span>已兑换</span>
+                      <strong>{usedCount(card)}</strong>
+                    </div>
+                    <div className="is-full">
+                      <span>卡密</span>
+                      <Flex align="center" gap={4} style={{ minWidth: 0 }}>
+                        <code className="v2-mono" style={{ wordBreak: 'break-all' }}>
+                          {card.code}
+                        </code>
+                        <Button
+                          type="text"
+                          size="small"
+                          aria-label={copiedKey === card.code ? '卡密已复制' : '复制卡密'}
+                          title={copiedKey === card.code ? '已复制' : '复制卡密'}
+                          icon={
+                            copiedKey === card.code ? (
+                              <CheckOutlined style={{ fontSize: 12, color: 'var(--v2-primary)' }} />
+                            ) : (
+                              <CopyOutlined style={{ fontSize: 12 }} />
+                            )
+                          }
+                          style={{ flexShrink: 0 }}
+                          onClick={() => void copyCode(card.code)}
+                        />
+                      </Flex>
+                    </div>
+                    <div className="is-full">
+                      <span>有效期</span>
+                      <strong style={{ fontSize: 12, fontWeight: 500 }}>
+                        {formatDate(card.started_at)} ~ {formatDate(card.ended_at)}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="v2-mobile-card-foot">
+                    <span className="v2-mobile-card-sub">
+                      创建 {formatDate(card.created_at)}
+                    </span>
+                    <RowTextActions
+                      items={[
+                        { key: 'edit', label: '编辑' },
+                        { key: 'delete', label: '删除', danger: true },
+                      ]}
+                      onAction={(key) => {
+                        if (key === 'edit') {
+                          setEditing(card)
+                          setDialogOpen(true)
+                        }
+                        if (key === 'delete') remove(card)
+                      }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <TableEmpty description="还没有礼品卡，生成礼品卡后用户可在前台兑换余额、时长、流量或订阅" />
+            )}
+            <div className="v2-mobile-pagination">
+              <Pagination
+                size="small"
+                current={page}
+                pageSize={pageSize}
+                total={total}
+                showSizeChanger
+                pageSizeOptions={[10, 50, 100, 150]}
+                showTotal={(value) => `共 ${value} 条`}
+                onChange={changePage}
+              />
+            </div>
+          </MobileCardList>
         ) : (
         <Table<Giftcard>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
@@ -577,14 +689,7 @@ export default function GiftcardsPage() {
             showSizeChanger: true,
             pageSizeOptions: [10, 50, 100, 150],
             showTotal: (value) => `共 ${value} 条`,
-            onChange: (nextPage, nextSize) => {
-              const targetPage = nextSize !== pageSize ? 1 : nextPage
-              patchQuery({
-                page: targetPage === 1 ? null : targetPage,
-                page_size: nextSize === 10 ? null : nextSize,
-              })
-              void load(targetPage, nextSize)
-            },
+            onChange: changePage,
           }}
         />
         )}

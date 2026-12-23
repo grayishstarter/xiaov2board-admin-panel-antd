@@ -35,6 +35,7 @@ import {
 } from '@/api/settings'
 import { errorMessage } from '@/lib/http'
 import { copyText } from '@/lib/clipboard'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
 import StatusTag from '@/components/StatusTag'
@@ -46,6 +47,7 @@ import { useCopyFeedback } from '@/hooks/useCopyFeedback'
 import type { Payment, PaymentFormField } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 interface PaymentFormState {
   name: string
@@ -86,6 +88,7 @@ const PAYMENT_CONFIG_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function PaymentConfigPage() {
   const tablePrefs = useTablePrefs('payment-config', PAYMENT_CONFIG_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
 
   const [payments, setPayments] = useState<Payment[]>([])
@@ -485,19 +488,132 @@ export default function PaymentConfigPage() {
             添加支付方式
           </Button>
           <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={PAYMENT_CONFIG_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={PAYMENT_CONFIG_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <RefreshButton loading={loading} onClick={() => void loadPayments()} />
           </div>
         </div>
         {loading && !payments.length ? (
           <TableSkeleton rows={5} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading || isPending('sort')}>
+            {payments.length ? (
+              payments.map((payment, index) => {
+                const key = String(payment.id)
+                const copied = copiedKey === key
+                const url = payment.notify_url
+                return (
+                  <div key={payment.id} className="v2-mobile-card">
+                    <div className="v2-mobile-card-head">
+                      <span className="v2-mobile-card-title" title={payment.name}>
+                        {payment.name}
+                      </span>
+                      <Switch
+                        size="small"
+                        checked={Number(payment.enable) === 1}
+                        loading={pendingIds.has(String(payment.id))}
+                        onChange={() => void toggle(payment)}
+                      />
+                    </div>
+                    <div className="v2-mobile-card-meta">
+                      <span className="v2-id-text">#{payment.id}</span>
+                      <StatusTag tone="neutral" dot={false} className="v2-mono">
+                        {payment.payment}
+                      </StatusTag>
+                      <span>排序 {index + 1}</span>
+                    </div>
+                    <div className="v2-mobile-card-grid">
+                      <div>
+                        <span>固定手续费</span>
+                        <strong>{formatMoney(payment.handling_fee_fixed)}</strong>
+                      </div>
+                      <div>
+                        <span>百分比手续费</span>
+                        <strong>
+                          {payment.handling_fee_percent
+                            ? `${payment.handling_fee_percent}%`
+                            : '无百分比'}
+                        </strong>
+                      </div>
+                      <div className="is-full">
+                        <span>通知地址</span>
+                        <Flex align="center" gap={4} style={{ minWidth: 0 }}>
+                          <span className="v2-code-chip" title={url || undefined}>
+                            {url || '—'}
+                          </span>
+                          {url ? (
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={
+                                copied ? (
+                                  <CheckOutlined style={{ color: 'var(--v2-primary)' }} />
+                                ) : (
+                                  <CopyOutlined />
+                                )
+                              }
+                              aria-label={copied ? '通知地址已复制' : '复制通知地址'}
+                              title={copied ? '已复制' : '复制通知地址'}
+                              onClick={() => void copyNotify(url, key)}
+                            />
+                          ) : null}
+                        </Flex>
+                      </div>
+                    </div>
+                    <div className="v2-mobile-card-foot">
+                      <Flex align="center" gap={2}>
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<ArrowUpOutlined />}
+                          aria-label="上移"
+                          title="上移"
+                          disabled={index === 0 || isPending('sort')}
+                          onClick={() => movePayment(index, -1)}
+                        />
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<ArrowDownOutlined />}
+                          aria-label="下移"
+                          title="下移"
+                          disabled={index === payments.length - 1 || isPending('sort')}
+                          onClick={() => movePayment(index, 1)}
+                        />
+                      </Flex>
+                      <RowTextActions
+                        items={[
+                          { key: 'edit', label: '编辑' },
+                          { key: 'delete', label: '删除', danger: true },
+                        ]}
+                        onAction={(key) => {
+                          if (key === 'edit') void openEdit(payment)
+                          if (key === 'delete') remove(payment)
+                        }}
+                      />
+                    </div>
+                  </div>
+                )
+              })
+            ) : (
+              <TableEmpty
+                description="还没有支付方式，添加一个支付网关后用户才能完成购买"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={() => void openCreate()}>
+                    添加支付方式
+                  </Button>
+                }
+              />
+            )}
+          </MobileCardList>
         ) : (
         <Table<Payment>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}

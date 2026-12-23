@@ -35,6 +35,7 @@ export function usePolling(
   const pendingManualRef = useRef(false)
   const failuresRef = useRef(0)
   const timerRef = useRef<number | null>(null)
+  const aliveRef = useRef(false)
   const scheduleRef = useRef<(delay?: number) => void>(() => {})
   const runRef = useRef<(trigger: PollingTrigger) => Promise<void>>(async () => {})
 
@@ -48,7 +49,7 @@ export function usePolling(
   const schedule = useCallback(
     (delay?: number) => {
       clearTimer()
-      if (!enabledRef.current) return
+      if (!aliveRef.current || !enabledRef.current) return
       const backoff =
         failuresRef.current > 0
           ? Math.min(intervalMs * 2 ** failuresRef.current, 300_000)
@@ -66,7 +67,7 @@ export function usePolling(
 
   const run = useCallback(
     async (trigger: PollingTrigger) => {
-      if (!enabledRef.current) return
+      if (!aliveRef.current || !enabledRef.current) return
       if (runningRef.current) {
         // 后台轮询进行中点击手动刷新时排队执行，避免静默丢弃用户操作
         if (trigger === 'manual') pendingManualRef.current = true
@@ -80,14 +81,17 @@ export function usePolling(
       runningRef.current = true
       try {
         await taskRef.current(trigger)
+        if (!aliveRef.current) return
         failuresRef.current = 0
         setFailing(false)
         setLastUpdatedAt(Date.now())
       } catch {
+        if (!aliveRef.current) return
         failuresRef.current = Math.min(failuresRef.current + 1, 4)
         setFailing(true)
       } finally {
         runningRef.current = false
+        if (!aliveRef.current || !enabledRef.current) return
         if (pendingManualRef.current) {
           pendingManualRef.current = false
           void runRef.current('manual')
@@ -103,10 +107,14 @@ export function usePolling(
   runRef.current = run
 
   useEffect(() => {
+    aliveRef.current = true
     enabledRef.current = enabled
     if (!enabled) {
       clearTimer()
-      return
+      return () => {
+        aliveRef.current = false
+        clearTimer()
+      }
     }
     failuresRef.current = 0
     setFailing(false)
@@ -119,6 +127,7 @@ export function usePolling(
     if (immediate) void runRef.current('initial')
     scheduleRef.current()
     return () => {
+      aliveRef.current = false
       clearTimer()
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       window.removeEventListener('focus', refreshWhenVisible)

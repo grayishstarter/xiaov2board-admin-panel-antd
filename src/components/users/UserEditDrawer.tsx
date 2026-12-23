@@ -229,7 +229,7 @@ export default function UserEditDrawer({
             <Input placeholder="如需修改密码请输入" autoComplete="new-password" />
           </Form.Item>
           <Row gutter={12}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="balance" label="余额">
                 <InputNumber
                   style={{ width: '100%' }}
@@ -240,7 +240,7 @@ export default function UserEditDrawer({
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="commission_balance" label="推广佣金">
                 <InputNumber
                   style={{ width: '100%' }}
@@ -253,12 +253,12 @@ export default function UserEditDrawer({
             </Col>
           </Row>
           <Row gutter={12}>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="u" label="已用上行">
                 <InputNumber style={{ width: '100%' }} min={0} step={0.01} suffix="GB" placeholder="已用上行" />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col xs={24} sm={12}>
               <Form.Item name="d" label="已用下行">
                 <InputNumber style={{ width: '100%' }} min={0} step={0.01} suffix="GB" placeholder="已用下行" />
               </Form.Item>

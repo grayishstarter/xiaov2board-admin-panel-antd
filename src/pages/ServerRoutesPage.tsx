@@ -11,6 +11,7 @@ import {
   type TableColumnsType,
 } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
+import MobileCardList from '@/components/MobileCardList'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
 import StatusTag from '@/components/StatusTag'
@@ -21,6 +22,7 @@ import { errorMessage } from '@/lib/http'
 import type { ServerRoute } from '@/types/api'
 import TableSettings from '@/components/TableSettings'
 import { useTablePrefs, type TableColumnOption } from '@/hooks/useTablePrefs'
+import { useIsMobile } from '@/hooks/useIsMobile'
 
 const ACTION_OPTIONS = [
   { label: '禁止访问（域名目标）', value: 'block' },
@@ -61,6 +63,7 @@ const SERVER_ROUTES_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function ServerRoutesPage() {
   const tablePrefs = useTablePrefs('server-routes', SERVER_ROUTES_COLUMN_OPTIONS)
+  const isMobile = useIsMobile()
   const { message, modal } = AntdApp.useApp()
   const [form] = Form.useForm<RouteFormValues>()
   const action = Form.useWatch('action', form)
@@ -213,20 +216,62 @@ export default function ServerRoutesPage() {
             创建路由
           </Button>
           <div className="v2-block-toolbar-right">
-            <TableSettings
-              columns={SERVER_ROUTES_COLUMN_OPTIONS}
-              hiddenKeys={tablePrefs.hiddenKeys}
-              density={tablePrefs.density}
-              onToggleColumn={tablePrefs.toggleColumn}
-              onDensityChange={tablePrefs.setDensity}
-              onReset={tablePrefs.reset}
-            />
+            {isMobile ? null : (
+              <TableSettings
+                columns={SERVER_ROUTES_COLUMN_OPTIONS}
+                hiddenKeys={tablePrefs.hiddenKeys}
+                density={tablePrefs.density}
+                onToggleColumn={tablePrefs.toggleColumn}
+                onDensityChange={tablePrefs.setDensity}
+                onReset={tablePrefs.reset}
+              />
+            )}
             <RefreshButton loading={loading} onClick={() => void load(true)} />
           </div>
         </div>
         {error ? <div className="v2-alert v2-alert-danger v2-block-alert">{error}</div> : null}
         {loading && !routes.length ? (
           <TableSkeleton rows={5} />
+        ) : isMobile ? (
+          <MobileCardList busy={loading}>
+            {routes.length ? (
+              routes.map((route) => (
+                <div key={route.id} className="v2-mobile-card">
+                  <div className="v2-mobile-card-head">
+                    <span className="v2-mobile-card-title">{route.remarks}</span>
+                    <span className="v2-id-text">#{route.id}</span>
+                  </div>
+                  <div className="v2-mobile-card-meta">
+                    <span>匹配 {matchCount(route)} 条</span>
+                  </div>
+                  <div className="v2-mobile-card-foot">
+                    <StatusTag tone="neutral" dot={false}>
+                      {ACTION_LABELS[route.action] || route.action}
+                    </StatusTag>
+                    <RowTextActions
+                      items={[
+                        { key: 'edit', label: '编辑' },
+                        { key: 'delete', label: '删除', danger: true },
+                      ]}
+                      onAction={(key) => {
+                        if (key === 'edit') openEdit(route)
+                        if (key === 'delete') remove(route)
+                      }}
+                    />
+                  </div>
+                </div>
+              ))
+            ) : (
+              <TableEmpty
+                description="还没有路由规则，添加后节点可以在分流配置中引用"
+                action={
+                  <Button size="small" icon={<PlusOutlined />} onClick={openCreate}>
+                    新建路由规则
+                  </Button>
+                }
+              />
+            )}
+          </MobileCardList>
         ) : (
         <Table<ServerRoute>
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}

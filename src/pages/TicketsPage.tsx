@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import {
   App as AntdApp,
   Button,
@@ -16,6 +16,7 @@ import {
   type TableColumnsType,
 } from 'antd'
 import {
+  AccountBookOutlined,
   ArrowDownOutlined,
   LineChartOutlined,
   SearchOutlined,
@@ -24,6 +25,7 @@ import {
 } from '@ant-design/icons'
 import { closeTicket, fetchTicketDetail, fetchTickets, replyTicket } from '@/api/tickets'
 import { fetchUserDetail } from '@/api/users'
+import MobileCardList from '@/components/MobileCardList'
 import TicketMessageContent from '@/components/tickets/TicketMessageContent'
 import RefreshButton from '@/components/RefreshButton'
 import RowTextActions from '@/components/RowTextActions'
@@ -87,6 +89,7 @@ const TICKETS_COLUMN_OPTIONS: TableColumnOption[] = [
 
 export default function TicketsPage() {
   const tablePrefs = useTablePrefs('tickets', TICKETS_COLUMN_OPTIONS)
+  const navigate = useNavigate()
   const { message, modal } = AntdApp.useApp()
   const screens = Grid.useBreakpoint()
   const isDesktop = screens.md ?? window.innerWidth >= 768
@@ -111,6 +114,10 @@ export default function TicketsPage() {
     initial.get('status') === '1' ? 'all' : (initial.get('reply') ?? 'all'),
   )
   const [emailSearch, setEmailSearch] = useState(initial.get('email') ?? '')
+  const [sortState, setSortState] = useState<{
+    field: 'created_at' | 'updated_at'
+    order: 'ascend' | 'descend'
+  } | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -291,6 +298,10 @@ export default function TicketsPage() {
     setUserEditOpen(true)
   }
 
+  const openUserOrders = (ticketDetail: TicketDetail) => {
+    navigate(`/orders?user_id=${encodeURIComponent(String(ticketDetail.user_id))}`)
+  }
+
   const refreshTicketUserInfo = async (ticketDetail: TicketDetail) => {
     try {
       const info = await fetchUserDetail(ticketDetail.user_id)
@@ -426,6 +437,15 @@ export default function TicketsPage() {
     void load({ nextPage: targetPage, nextPageSize: nextSize })
   }
 
+  const sortedTickets = useMemo(() => {
+    if (!sortState) return tickets
+    return [...tickets].sort((a, b) => {
+      const diff = Number(a[sortState.field]) - Number(b[sortState.field])
+      if (diff !== 0) return sortState.order === 'ascend' ? diff : -diff
+      return Number(a.id) - Number(b.id)
+    })
+  }, [tickets, sortState])
+
   const columns: TableColumnsType<Ticket> = [
     {
       title: '#',
@@ -479,7 +499,10 @@ export default function TicketsPage() {
     {
       title: '创建时间',
       dataIndex: 'created_at',
+      key: 'created_at',
       width: 140,
+      sorter: true,
+      sortOrder: sortState?.field === 'created_at' ? sortState.order : null,
       render: (value: number) => (
         <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(value)}
@@ -489,7 +512,10 @@ export default function TicketsPage() {
     {
       title: '最后回复',
       dataIndex: 'updated_at',
+      key: 'updated_at',
       width: 140,
+      sorter: true,
+      sortOrder: sortState?.field === 'updated_at' ? sortState.order : null,
       render: (value: number) => (
         <span className="v2-num-cell" style={{ color: 'var(--v2-text-tertiary)', fontSize: 12 }}>
           {formatDate(value)}
@@ -524,7 +550,7 @@ export default function TicketsPage() {
       {error ? <div className="v2-alert v2-alert-danger">{error}</div> : null}
 
       <div className="v2-block">
-        <div className="v2-block-toolbar">
+        <div className="v2-block-toolbar v2-ticket-toolbar">
           <Segmented
             value={Number(statusTab)}
             onChange={(value) => changeStatus(String(value))}
@@ -549,7 +575,7 @@ export default function TicketsPage() {
                 value={replyFilter}
                 aria-label="回复状态筛选"
                 onChange={changeReplyFilter}
-                style={{ width: 140 }}
+                style={{ width: isDesktop ? 140 : 112 }}
                 options={[
                   { label: '全部回复状态', value: 'all' },
                   { label: '待回复', value: '0' },
@@ -570,11 +596,11 @@ export default function TicketsPage() {
           </div>
         </div>
         {!isDesktop ? (
-          <div className="v2-mobile-list">
+          <MobileCardList busy={loading && sortedTickets.length > 0}>
             {loading && !tickets.length ? (
               <Skeleton active paragraph={{ rows: 5 }} />
-            ) : tickets.length ? (
-              tickets.map((ticket) => {
+            ) : sortedTickets.length ? (
+              sortedTickets.map((ticket) => {
                 const level = levelInfo(ticket.level)
                 return (
                   <div key={ticket.id} className="v2-mobile-card">
@@ -655,7 +681,7 @@ export default function TicketsPage() {
                 onChange={handlePageChange}
               />
             </div>
-          </div>
+          </MobileCardList>
         ) : loading && !tickets.length ? (
           <TableSkeleton rows={5} />
         ) : (
@@ -663,9 +689,21 @@ export default function TicketsPage() {
           size={tablePrefs.density === 'small' ? 'small' : 'middle'}
           rowKey="id"
           columns={tablePrefs.filterColumns(columns)}
-          dataSource={tickets}
+          dataSource={sortedTickets}
           loading={loading}
           scroll={{ x: 972 }}
+          onChange={(_, __, sorter) => {
+            const current = Array.isArray(sorter) ? sorter[0] : sorter
+            if (!current?.order) {
+              setSortState(null)
+              return
+            }
+            if (current.columnKey === 'created_at') {
+              setSortState({ field: 'created_at', order: current.order })
+            } else if (current.columnKey === 'updated_at') {
+              setSortState({ field: 'updated_at', order: current.order })
+            }
+          }}
           locale={{
             emptyText: (
               <TableEmpty description="没有符合条件的工单，切换状态或回复状态筛选查看其他工单" />
@@ -768,6 +806,13 @@ export default function TicketsPage() {
                   onClick={() => void openUserEdit(detail)}
                 >
                   查看用户
+                </Button>
+                <Button
+                  size="small"
+                  icon={<AccountBookOutlined />}
+                  onClick={() => openUserOrders(detail)}
+                >
+                  查看订单
                 </Button>
                 <Button
                   size="small"
